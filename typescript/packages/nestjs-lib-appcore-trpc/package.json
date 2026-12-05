@@ -1,5 +1,5 @@
 {
-  "name": "@stardustsorcery/nestjs-trpc-server",
+  "name": "@stardustsorcery/nestjs-lib-appcore-trpc",
   "version": "0.1.0",
   "description": "NestJS module adapter for stub-first tRPC routers",
   "license": "MIT",
@@ -7,7 +7,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/StardustSorcery/development-utilities.git",
-    "directory": "typescript/packages/nestjs-trpc-server"
+    "directory": "typescript/packages/nestjs-lib-appcore-trpc"
   },
   "publishConfig": {
     "access": "public"
