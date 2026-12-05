@@ -1,0 +1,22 @@
+packages:
+  - packages/*
+
+minimumReleaseAge: 20160 # 2 weeks
+minimumReleaseAgeExclude:
+  - '@stardustsorcery/*'
+
+trustPolicy: no-downgrade
+
+catalogMode: prefer
+catalog:
+  '@changesets/cli': ^3.0.3
+  '@eslint/js': ^10.0.1
+  eslint: ^10.15.0
+  eslint-config-prettier: ^10.1.8
+  eslint-plugin-react-hooks: ^7.1.1
+  eslint-plugin-react-refresh: ^0.5.8
+  globals: ^17.14.0
+  prettier: ^3.10.1
+  turbo: ^2.11.13
+  typescript: ^6.0.3
+  typescript-eslint: ^8.73.0

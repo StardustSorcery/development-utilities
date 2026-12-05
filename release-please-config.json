@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "separate-pull-requests": true,
+  "packages": {
+    "typescript/packages/tsconfig": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/tsconfig",
+      "component": "ts-tsconfig"
+    },
+    "typescript/packages/prettier-config": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/prettier-config",
+      "component": "ts-prettier-config"
+    },
+    "typescript/packages/eslint-config": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/eslint-config",
+      "component": "ts-eslint-config"
+    }
+  }
+}

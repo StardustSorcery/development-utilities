@@ -1,0 +1,21 @@
+pre-commit:
+  parallel: true
+  commands:
+    ts-format:
+      root: typescript/
+      glob: '*.{ts,tsx,js,mjs,cjs,json,yaml,yml,md}'
+      run: pnpm exec prettier --check {staged_files}
+    ts-lint:
+      root: typescript/
+      glob: '*.{ts,tsx,js,mjs,cjs}'
+      run: pnpm lint
+
+pre-push:
+  parallel: true
+  commands:
+    ts-typecheck:
+      root: typescript/
+      run: pnpm typecheck
+    ts-test:
+      root: typescript/
+      run: pnpm test
