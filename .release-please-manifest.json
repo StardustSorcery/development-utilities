@@ -1,5 +1,7 @@
 {
   "typescript/packages/tsconfig": "0.1.0",
   "typescript/packages/prettier-config": "0.1.0",
-  "typescript/packages/eslint-config": "0.1.0"
+  "typescript/packages/eslint-config": "0.1.0",
+  "typescript/packages/trpc-core": "0.1.0",
+  "typescript/packages/nestjs-lib-appcore-trpc": "0.1.0"
 }

@@ -1,0 +1,66 @@
+{
+  "name": "@stardustsorcery/nestjs-lib-appcore-trpc",
+  "version": "0.1.0",
+  "description": "NestJS module adapter for stub-first tRPC routers",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/StardustSorcery/development-utilities.git",
+    "directory": "typescript/packages/nestjs-lib-appcore-trpc"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@stardustsorcery/trpc-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@nestjs/core": "^11.0.0 || ^12.0.0",
+    "@nestjs/platform-express": "^11.0.0 || ^12.0.0",
+    "@trpc/server": "^11.0.0",
+    "express": "^4.18.0 || ^5.0.0",
+    "reflect-metadata": "^0.1.12 || ^0.2.0"
+  },
+  "devDependencies": {
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/platform-express": "catalog:",
+    "@nestjs/testing": "catalog:",
+    "@stardustsorcery/eslint-config": "workspace:*",
+    "@stardustsorcery/tsconfig": "workspace:*",
+    "@trpc/client": "catalog:",
+    "@trpc/server": "catalog:",
+    "@types/express": "catalog:",
+    "@types/jest": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "express": "catalog:",
+    "jest": "catalog:",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:",
+    "ts-jest": "catalog:",
+    "typescript": "catalog:",
+    "zod": "catalog:"
+  }
+}

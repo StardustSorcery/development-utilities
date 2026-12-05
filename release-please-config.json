@@ -16,6 +16,16 @@
       "release-type": "node",
       "package-name": "@stardustsorcery/eslint-config",
       "component": "ts-eslint-config"
+    },
+    "typescript/packages/trpc-core": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/trpc-core",
+      "component": "ts-trpc-core"
+    },
+    "typescript/packages/nestjs-lib-appcore-trpc": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/nestjs-lib-appcore-trpc",
+      "component": "ts-nestjs-lib-appcore-trpc"
     }
   }
 }
