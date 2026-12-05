@@ -1,0 +1,26 @@
+{
+  "name": "@stardustsorcery/tsconfig",
+  "version": "0.1.0",
+  "description": "Shared TypeScript configurations for StardustSorcery projects",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/StardustSorcery/development-utilities.git",
+    "directory": "typescript/packages/tsconfig"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "base.json",
+    "library.json",
+    "react.json",
+    "nestjs.json"
+  ],
+  "exports": {
+    "./base.json": "./base.json",
+    "./library.json": "./library.json",
+    "./react.json": "./react.json",
+    "./nestjs.json": "./nestjs.json"
+  }
+}

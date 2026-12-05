@@ -1,0 +1,6 @@
+dist
+build
+coverage
+.turbo
+pnpm-lock.yaml
+CHANGELOG.md

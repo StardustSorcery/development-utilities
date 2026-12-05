@@ -1,0 +1,22 @@
+{
+  "name": "development-utilities",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "prettier": "@stardustsorcery/prettier-config",
+  "scripts": {
+    "dev": "turbo run dev",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "build": "turbo run build",
+    "clean": "turbo run clean"
+  },
+  "devDependencies": {
+    "@stardustsorcery/prettier-config": "workspace:*",
+    "prettier": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:"
+  }
+}

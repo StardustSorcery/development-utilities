@@ -1,0 +1,46 @@
+{
+  "name": "@stardustsorcery/eslint-config",
+  "version": "0.1.0",
+  "description": "Shared ESLint Flat Config presets for TypeScript, React, and NestJS",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/StardustSorcery/development-utilities.git",
+    "directory": "typescript/packages/eslint-config"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "base.js",
+    "react.js",
+    "nestjs.js"
+  ],
+  "exports": {
+    "./base": "./base.js",
+    "./react": "./react.js",
+    "./nestjs": "./nestjs.js"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@eslint/js": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
+    "eslint-plugin-react-refresh": "catalog:",
+    "globals": "catalog:",
+    "typescript-eslint": "catalog:"
+  },
+  "peerDependencies": {
+    "eslint": "^10.0.0",
+    "typescript": ">=5.8.0 <6.1.0"
+  },
+  "devDependencies": {
+    "@stardustsorcery/tsconfig": "workspace:*",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}
