@@ -15,11 +15,13 @@
   "files": [
     "base.js",
     "react.js",
+    "vite-react.js",
     "nestjs.js"
   ],
   "exports": {
     "./base": "./base.js",
     "./react": "./react.js",
+    "./vite-react": "./vite-react.js",
     "./nestjs": "./nestjs.js"
   },
   "scripts": {
