@@ -5,6 +5,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      typescript_package:
+        description: 'Optional package path under typescript/ (e.g. ./packages/eslint-config). Leave empty to publish all unpublished packages.'
+        required: false
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -31,7 +36,7 @@ jobs:
   publish-typescript:
     name: Build and Publish TypeScript Packages
     needs: release-please
-    if: ${{ contains(needs.release-please.outputs.paths_released, '"typescript/') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(needs.release-please.outputs.paths_released, '"typescript/') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -76,4 +81,36 @@ jobs:
         run: pnpm build
 
       - name: Publish packages
-        run: pnpm -r publish --access public --provenance --no-git-checks
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PATHS_RELEASED: ${{ needs.release-please.outputs.paths_released }}
+          TARGET_PACKAGE: ${{ inputs.typescript_package }}
+        run: |
+          node -e '
+            const {execFileSync} = require("node:child_process");
+            const publish = (extraArgs = []) => {
+              execFileSync(
+                "pnpm",
+                [...extraArgs, "publish", "--access", "public", "--provenance", "--no-git-checks"],
+                {stdio: "inherit"},
+              );
+            };
+            if (process.env.EVENT_NAME === "workflow_dispatch") {
+              const target = (process.env.TARGET_PACKAGE || "").trim();
+              if (target) {
+                console.log(`Publishing ${target}...`);
+                publish(["--filter", target]);
+              } else {
+                console.log("Publishing all unpublished TypeScript packages...");
+                publish(["-r"]);
+              }
+              process.exit(0);
+            }
+            const paths = JSON.parse(process.env.PATHS_RELEASED || "[]")
+              .filter(p => p.startsWith("typescript/"))
+              .map(p => "./" + p.slice("typescript/".length));
+            for (const dir of paths) {
+              console.log(`Publishing ${dir}...`);
+              publish(["--filter", dir]);
+            }
+          '
