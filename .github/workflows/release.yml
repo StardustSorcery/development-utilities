@@ -5,6 +5,15 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      typescript_package:
+        description: 'TypeScript package to publish manually'
+        required: true
+        type: choice
+        options:
+          - packages/tsconfig
+          - packages/prettier-config
+          - packages/eslint-config
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,7 +28,7 @@ jobs:
     name: Release Please
     runs-on: ubuntu-latest
     outputs:
-      paths_released: ${{ steps.release.outputs.paths_released }}
+      ts_packages: ${{ steps.resolve-ts.outputs.packages }}
     steps:
       - name: Run release-please
         id: release
@@ -28,14 +37,32 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+      - name: Resolve TypeScript packages to publish
+        id: resolve-ts
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PATHS_RELEASED: ${{ steps.release.outputs.paths_released }}
+          TARGET_PACKAGE: ${{ inputs.typescript_package }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            packages=$(jq -cn --arg pkg "$TARGET_PACKAGE" '[$pkg]')
+          else
+            packages=$(jq -cn --argjson paths "${PATHS_RELEASED:-[]}" '[$paths[] | select(startswith("typescript/")) | ltrimstr("typescript/")]')
+          fi
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
   publish-typescript:
-    name: Build and Publish TypeScript Packages
+    name: Publish (${{ matrix.package }})
     needs: release-please
-    if: ${{ contains(needs.release-please.outputs.paths_released, '"typescript/') }}
+    if: ${{ needs.release-please.outputs.ts_packages != '[]' && needs.release-please.outputs.ts_packages != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.release-please.outputs.ts_packages) }}
     defaults:
       run:
         working-directory: typescript
@@ -75,5 +102,7 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Publish packages
-        run: pnpm -r publish --access public --provenance --no-git-checks
+      - name: Publish package
+        env:
+          PACKAGE_DIR: ./${{ matrix.package }}
+        run: pnpm --filter "$PACKAGE_DIR" publish --access public --provenance --no-git-checks
