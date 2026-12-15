@@ -1,0 +1,62 @@
+{
+  "name": "@stardustsorcery/nestjs-lib-appcore-rest",
+  "version": "0.1.0",
+  "description": "REST API utilities for NestJS: Zod validation pipe and parameter decorators, plus Swagger/OpenAPI helpers",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/StardustSorcery/development-utilities.git",
+    "directory": "typescript/packages/nestjs-lib-appcore-rest"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@nestjs/swagger": "^11.0.0 || ^12.0.0",
+    "rxjs": "^7.1.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/platform-express": "catalog:",
+    "@nestjs/swagger": "catalog:",
+    "@nestjs/testing": "catalog:",
+    "@stardustsorcery/eslint-config": "workspace:*",
+    "@stardustsorcery/tsconfig": "workspace:*",
+    "@types/jest": "catalog:",
+    "@types/node": "catalog:",
+    "@types/supertest": "catalog:",
+    "eslint": "catalog:",
+    "express": "catalog:",
+    "jest": "catalog:",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:",
+    "supertest": "catalog:",
+    "swagger-ui-express": "catalog:",
+    "ts-jest": "catalog:",
+    "typescript": "catalog:",
+    "zod": "catalog:"
+  }
+}
