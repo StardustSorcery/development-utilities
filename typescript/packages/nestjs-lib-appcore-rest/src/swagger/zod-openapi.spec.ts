@@ -1,9 +1,22 @@
+import {describe, expect, it} from 'vitest';
 import {z} from 'zod';
 import {
-  httpErrorOpenApiSchema,
-  validationErrorOpenApiSchema,
+  PROBLEM_DETAILS_SCHEMA_NAME,
+  VALIDATION_PROBLEM_DETAILS_SCHEMA_NAME,
+  problemDetailsOpenApiSchema,
+  validationProblemDetailsOpenApiSchema,
   zodToOpenApiSchema,
 } from './zod-openapi.js';
+
+function hasKeyDeep(node: unknown, targetKey: string): boolean {
+  if (typeof node !== 'object' || node === null) {
+    return false;
+  }
+  if (targetKey in node) {
+    return true;
+  }
+  return Object.values(node).some(child => hasKeyDeep(child, targetKey));
+}
 
 describe('swagger/zod-openapi', () => {
   it('requires explicit io option at compile time', () => {
@@ -18,20 +31,28 @@ describe('swagger/zod-openapi', () => {
     expect(verifyCompileTimeConstraint).toBeDefined();
   });
 
-  it('converts Zod v4 schemas to OpenAPI 3.0 schema objects without $schema', () => {
+  it('converts Zod v4 schemas to inline OpenAPI 3.0 schemas without $schema or broken globalRegistry id definitions', () => {
+    const sharedId = z.uuid().meta({
+      id: 'GlobalEntityId',
+      $schema: 'https://ignored',
+      description: 'Entity UUID',
+    });
     const schema = z.object({
+      id: sharedId,
+      parentId: sharedId.optional(),
       title: z.string().min(2),
-      count: z.number().int().optional(),
     });
 
     const openApiSchema = zodToOpenApiSchema(schema, {io: 'output'});
-    expect('$schema' in openApiSchema).toBe(false);
+    expect(hasKeyDeep(openApiSchema, '$schema')).toBe(false);
+    expect('definitions' in openApiSchema).toBe(false);
+    expect('$defs' in openApiSchema).toBe(false);
     expect(openApiSchema).toMatchObject({
       type: 'object',
-      required: ['title'],
+      required: ['id', 'title'],
       properties: {
+        id: {type: 'string', format: 'uuid', description: 'Entity UUID'},
         title: {type: 'string', minLength: 2},
-        count: {type: 'integer'},
       },
     });
   });
@@ -55,19 +76,27 @@ describe('swagger/zod-openapi', () => {
     expect(outputSchema.required).toEqual(['title', 'limit']);
   });
 
-  it('provides status-agnostic HTTP error and validation error OpenAPI schemas', () => {
-    expect(httpErrorOpenApiSchema).toEqual({
+  it('provides RFC 9457 ProblemDetails and ValidationProblemDetails OpenAPI 3.0 schemas', () => {
+    expect(PROBLEM_DETAILS_SCHEMA_NAME).toBe('ProblemDetails');
+    expect(VALIDATION_PROBLEM_DETAILS_SCHEMA_NAME).toBe(
+      'ValidationProblemDetails',
+    );
+    expect(problemDetailsOpenApiSchema).toMatchObject({
       type: 'object',
-      required: ['statusCode', 'message'],
+      required: ['type', 'title', 'status'],
       properties: {
-        statusCode: {type: 'integer'},
-        error: {type: 'string'},
-        message: {type: 'string'},
+        type: {type: 'string', format: 'uri-reference'},
+        title: {type: 'string'},
+        status: {type: 'integer'},
+        detail: {type: 'string'},
+        instance: {type: 'string', format: 'uri-reference'},
+        code: {type: 'string'},
+        requestId: {type: 'string'},
       },
     });
-    expect(validationErrorOpenApiSchema).toMatchObject({
+    expect(validationProblemDetailsOpenApiSchema).toMatchObject({
       type: 'object',
-      required: ['statusCode', 'error', 'message', 'errors'],
+      required: ['type', 'title', 'status', 'errors'],
     });
   });
 });

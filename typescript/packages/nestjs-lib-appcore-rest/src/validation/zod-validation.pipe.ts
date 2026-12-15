@@ -1,37 +1,23 @@
 import {
-  BadRequestException,
-  HttpStatus,
   Injectable,
   type ArgumentMetadata,
   type PipeTransform,
 } from '@nestjs/common';
-import type {ZodError, ZodType} from 'zod';
+import {extractValidationIssues} from '@stardustsorcery/lib-common';
+import type {ZodType} from 'zod';
+import {ZodValidationException} from './zod-validation.exception.js';
 
 /**
- * フィールド単位の入力検証エラー項目。
+ * Configuration options for {@link ZodValidationPipe}.
  */
-export interface ValidationErrorIssue {
-  /** エラーが発生したフィールドのドット区切りパス（ルート要素の場合は省略）。 */
-  readonly path?: string;
-  /** 検証エラーの説明メッセージ。 */
-  readonly message: string;
-}
-
-function formatZodIssues(error: ZodError): ValidationErrorIssue[] {
-  // API クライアントが特定のバリデーションライブラリの内部仕様（issue.code 等）に結合しないよう、
-  // フィールドパスとメッセージのみに絞って整形する。
-  return error.issues.map(issue => {
-    const path = issue.path.map(segment => String(segment)).join('.');
-    return {
-      ...(path !== '' ? {path} : {}),
-      message: issue.message,
-    };
-  });
+export interface ZodValidationPipeOptions {
+  /** Custom occurrence-specific summary message when validation fails. */
+  readonly errorMessage?: string;
 }
 
 /**
- * 指定された Zod スキーマでコントローラ入力を検証・パースする NestJS Pipe。
- * 検証失敗時はフィールド単位の `errors` を含む `BadRequestException` を送出する。
+ * NestJS `PipeTransform` that validates and parses controller inputs against a Zod schema,
+ * throwing a `400` {@link ZodValidationException} on failure.
  */
 @Injectable()
 export class ZodValidationPipe<
@@ -39,7 +25,7 @@ export class ZodValidationPipe<
 > implements PipeTransform {
   constructor(
     private readonly schema: TSchema,
-    private readonly errorMessage?: string,
+    private readonly options?: ZodValidationPipeOptions,
   ) {}
 
   transform(value: unknown, metadata: ArgumentMetadata): unknown {
@@ -52,14 +38,12 @@ export class ZodValidationPipe<
             ? 'Route parameter validation failed'
             : 'Request payload validation failed';
 
-      throw new BadRequestException(
+      throw new ZodValidationException(
+        extractValidationIssues(result.error) ?? [],
         {
-          statusCode: HttpStatus.BAD_REQUEST,
-          error: 'Bad Request',
-          message: this.errorMessage ?? defaultMessage,
-          errors: formatZodIssues(result.error),
+          message: this.options?.errorMessage ?? defaultMessage,
+          cause: result.error,
         },
-        {cause: result.error},
       );
     }
 

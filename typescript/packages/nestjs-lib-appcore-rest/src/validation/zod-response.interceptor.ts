@@ -7,16 +7,25 @@ import {
 } from '@nestjs/common';
 import {map, type Observable} from 'rxjs';
 import type {ZodType} from 'zod';
+import {ZodResponseSerializationException} from './zod-response-serialization.exception.js';
 
-interface HttpResponseLike {
+interface HttpResponseStatusLike {
   readonly statusCode?: number;
 }
 
+function isSuccessHttpStatus(status: number): boolean {
+  return status >= 200 && status < 300;
+}
+
 /**
- * 指定された HTTP ステータスコードのレスポンス値を Zod スキーマで検証・整形する NestJS Interceptor。
+ * NestJS `NestInterceptor` that validates and strips unknown properties on controller return values
+ * using a Zod schema.
  *
- * オブジェクトスキーマによる未知フィールドの除去（情報漏洩防止）や変換を実行時に適用する。
- * スキーマ不整合時はサーバー内部の不変条件違反として `ZodError` をそのまま送出し、NestJS 標準の 500 処理へ委譲する。
+ * - When `status` is explicitly provided, parses responses matching that exact HTTP status code.
+ * - When `status` is omitted (`undefined`), parses any `2xx` (`200..299`) response (including `201`
+ *   on `@Post()` handlers) so secret/internal field stripping is never silently bypassed.
+ * - On schema mismatch, throws {@link ZodResponseSerializationException} to fail closed with `500`
+ *   without exposing raw `ZodError` details to clients.
  */
 @Injectable()
 export class ZodResponseInterceptor<
@@ -24,13 +33,13 @@ export class ZodResponseInterceptor<
 > implements NestInterceptor {
   constructor(
     private readonly schema: TSchema,
-    private readonly status: number = HttpStatus.OK,
+    private readonly status?: number,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const response = context
       .switchToHttp()
-      .getResponse<HttpResponseLike | undefined>();
+      .getResponse<HttpResponseStatusLike | undefined>();
 
     return next.handle().pipe(
       map((data: unknown) => {
@@ -38,13 +47,25 @@ export class ZodResponseInterceptor<
           typeof response?.statusCode === 'number'
             ? response.statusCode
             : HttpStatus.OK;
-        // 同一メソッドに複数ステータス（例: 200 と 404）の @ZodResponse が付与されていても、
-        // 実際に返却されるステータスコードに一致するスキーマのみを適用する。
-        if (currentStatus !== this.status) {
+
+        const shouldValidate =
+          this.status !== undefined
+            ? currentStatus === this.status
+            : isSuccessHttpStatus(currentStatus);
+
+        if (!shouldValidate) {
           return data;
         }
 
-        return this.schema.parse(data);
+        const parsed = this.schema.safeParse(data);
+        if (!parsed.success) {
+          throw new ZodResponseSerializationException(
+            parsed.error,
+            currentStatus,
+          );
+        }
+
+        return parsed.data;
       }),
     );
   }

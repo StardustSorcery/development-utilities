@@ -1,7 +1,7 @@
-import 'reflect-metadata';
 import {Controller, Get} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
 import request from 'supertest';
+import {describe, expect, it} from 'vitest';
 import {setupSwagger} from './setup-swagger.js';
 
 @Controller('ping')
@@ -13,7 +13,7 @@ class PingController {
 }
 
 describe('swagger/setup-swagger', () => {
-  it('mounts OpenAPI JSON document and applies configureDocument customizations', async () => {
+  it('normalizes trailing-slash paths, registers ProblemDetails component schemas, and mounts Swagger UI + JSON', async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [PingController],
     }).compile();
@@ -24,7 +24,7 @@ describe('swagger/setup-swagger', () => {
       title: 'Ping API',
       description: 'Health check sample',
       version: '2.0.0',
-      path: 'docs',
+      path: '  /docs/  ',
       configureDocument: builder => builder.addBearerAuth(),
     });
     await app.init();
@@ -38,12 +38,51 @@ describe('swagger/setup-swagger', () => {
       });
       expect(document.paths['/api/ping']).toBeDefined();
       expect(document.components?.securitySchemes?.bearer).toBeDefined();
+      expect(document.components?.schemas?.ProblemDetails).toBeDefined();
+      expect(
+        document.components?.schemas?.ValidationProblemDetails,
+      ).toBeDefined();
 
+      await request(httpServer).get('/docs/').expect(200);
       const res = await request(httpServer).get('/docs-json').expect(200);
       const body = res.body as {info: {title: string}};
       expect(body.info.title).toBe('Ping API');
     } finally {
       await app.close();
+    }
+  });
+
+  it('supports enabled: false (production disablement) and rejects invalid or colliding paths', async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [PingController],
+    }).compile();
+
+    const disabledApp = moduleRef.createNestApplication();
+    expect(() =>
+      setupSwagger(disabledApp, {title: 'Invalid Root', path: '/'}),
+    ).toThrow(RangeError);
+    expect(() =>
+      setupSwagger(disabledApp, {
+        title: 'Colliding Paths',
+        path: '/docs',
+        jsonDocumentUrl: '/docs',
+      }),
+    ).toThrow(RangeError);
+
+    const disabledDoc = setupSwagger(disabledApp, {
+      title: 'Prod API',
+      enabled: false,
+    });
+    await disabledApp.init();
+    try {
+      expect(disabledDoc.components?.schemas?.ProblemDetails).toBeDefined();
+      const server = disabledApp.getHttpServer() as Parameters<
+        typeof request
+      >[0];
+      await request(server).get('/docs/').expect(404);
+      await request(server).get('/docs-json').expect(404);
+    } finally {
+      await disabledApp.close();
     }
   });
 });

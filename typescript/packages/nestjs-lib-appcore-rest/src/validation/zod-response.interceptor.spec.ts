@@ -1,11 +1,12 @@
-import 'reflect-metadata';
 import {
   HttpStatus,
   type CallHandler,
   type ExecutionContext,
 } from '@nestjs/common';
 import {lastValueFrom, of} from 'rxjs';
-import {z, ZodError} from 'zod';
+import {describe, expect, it} from 'vitest';
+import {ZodError, z} from 'zod';
+import {ZodResponseSerializationException} from './zod-response-serialization.exception.js';
 import {ZodResponseInterceptor} from './zod-response.interceptor.js';
 
 function createHttpExecutionContext(statusCode?: number): ExecutionContext {
@@ -22,7 +23,7 @@ describe('ZodResponseInterceptor', () => {
     name: z.string(),
   });
 
-  it('parses and strips unknown properties when the response status matches', async () => {
+  it('parses and strips unknown properties when the explicit response status matches', async () => {
     const interceptor = new ZodResponseInterceptor(
       publicUserSchema,
       HttpStatus.OK,
@@ -36,7 +37,20 @@ describe('ZodResponseInterceptor', () => {
     expect(result).toEqual({id: 'u-1', name: 'Alice'});
   });
 
-  it('skips parsing when the response status code differs from the configured status', async () => {
+  it('validates any 2xx status (including 201 Created) when explicit status is omitted', async () => {
+    const interceptor = new ZodResponseInterceptor(publicUserSchema);
+    const createdContext = createHttpExecutionContext(HttpStatus.CREATED);
+    const next: CallHandler = {
+      handle: () => of({id: 'u-2', name: 'Bob', internalToken: 'must-strip'}),
+    };
+
+    const result = await lastValueFrom(
+      interceptor.intercept(createdContext, next),
+    );
+    expect(result).toEqual({id: 'u-2', name: 'Bob'});
+  });
+
+  it('skips parsing when the response status code differs from an explicitly configured status', async () => {
     const errorSchema = z.object({
       statusCode: z.number(),
       message: z.string(),
@@ -55,7 +69,7 @@ describe('ZodResponseInterceptor', () => {
     expect(result).toBe(payload);
   });
 
-  it('throws ZodError when the returned payload violates the response schema', async () => {
+  it('throws ZodResponseSerializationException (wrapping ZodError as cause) when the returned payload violates the response schema', async () => {
     const interceptor = new ZodResponseInterceptor(
       publicUserSchema,
       HttpStatus.OK,
@@ -65,8 +79,16 @@ describe('ZodResponseInterceptor', () => {
       handle: () => of({id: 'u-1', name: 123}),
     };
 
-    await expect(
-      lastValueFrom(interceptor.intercept(context, next)),
-    ).rejects.toBeInstanceOf(ZodError);
+    try {
+      await lastValueFrom(interceptor.intercept(context, next));
+      throw new Error('Expected ZodResponseSerializationException');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ZodResponseSerializationException);
+      if (error instanceof ZodResponseSerializationException) {
+        expect(error.status).toBe(HttpStatus.OK);
+        expect(error.cause).toBeInstanceOf(ZodError);
+        expect(error.issues[0]?.path).toBe('name');
+      }
+    }
   });
 });

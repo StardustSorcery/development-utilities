@@ -1,32 +1,33 @@
 import {Param} from '@nestjs/common';
 import {ApiParam} from '@nestjs/swagger';
 import type {ZodType} from 'zod';
-import {ZodValidationPipe} from '../validation/zod-validation.pipe.js';
-import {
-  applyOpenApiMetadata,
-  extractObjectParameterSchemas,
-} from './openapi-param-metadata.js';
+import {createZodObjectParamDecorator} from './openapi-param-metadata.js';
 
 /**
- * {@link ZodParams} のオプション。
+ * Options for {@link ZodParams}.
  */
 export interface ZodParamsOptions {
-  /** バリデーション失敗時のエラーメッセージ。 */
+  /** Custom summary `detail` message on validation failure. */
   readonly errorMessage?: string;
 }
 
 /**
- * オブジェクト型 Zod スキーマ（`z.object({...})`）でパスパラメータの実行時検証・パースと OpenAPI 定義（各プロパティの `@ApiParam` および `400 Bad Request` レスポンス）を同時に行うパラメータデコレータ。
+ * Parameter decorator combining runtime route parameter validation/parsing (`ZodValidationPipe`)
+ * with OpenAPI `@ApiParam` definitions and `400` RFC 9457 `ValidationProblemDetails` response metadata.
+ *
+ * Requires a Zod object schema (`z.object({...})`); throws a {@link TypeError} at startup otherwise.
  */
 export function ZodParams(
   schema: ZodType,
   options?: ZodParamsOptions,
 ): ParameterDecorator {
-  const paramDecorator = Param(
-    new ZodValidationPipe(schema, options?.errorMessage),
-  );
-  const apiParamDecorators = extractObjectParameterSchemas(schema, true).map(
-    param =>
+  return createZodObjectParamDecorator({
+    decoratorName: '@ZodParams',
+    forceRequired: true,
+    schema,
+    errorMessage: options?.errorMessage,
+    createRouteDecorator: pipe => Param(pipe),
+    createApiDecorator: param =>
       ApiParam({
         name: param.name,
         required: true,
@@ -35,10 +36,5 @@ export function ZodParams(
           : {}),
         schema: param.schema,
       }),
-  );
-
-  return (target, propertyKey, parameterIndex) => {
-    paramDecorator(target, propertyKey, parameterIndex);
-    applyOpenApiMetadata(target, propertyKey, apiParamDecorators);
-  };
+  });
 }

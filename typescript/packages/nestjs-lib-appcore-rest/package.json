@@ -1,9 +1,10 @@
 {
   "name": "@stardustsorcery/nestjs-lib-appcore-rest",
   "version": "0.1.0",
-  "description": "REST API utilities for NestJS: Zod validation pipe and parameter decorators, plus Swagger/OpenAPI helpers",
+  "description": "REST API foundation for NestJS: RFC 9457 Problem Details exception filter, Zod request/response validation & decorators, and OpenAPI 3.0 / Swagger integration",
   "license": "MIT",
   "type": "module",
+  "sideEffects": false,
   "repository": {
     "type": "git",
     "url": "git+https://github.com/StardustSorcery/development-utilities.git",
@@ -17,23 +18,34 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
       "default": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
+    "src",
+    "!src/**/*.spec.ts",
+    "!src/**/*.test.ts",
     "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests",
+    "test": "vitest run",
     "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@stardustsorcery/lib-common": "workspace:^",
+    "@stardustsorcery/nestjs-lib-appcore": "workspace:^"
   },
   "peerDependencies": {
     "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@nestjs/core": "^11.0.0 || ^12.0.0",
     "@nestjs/swagger": "^11.0.0 || ^12.0.0",
+    "reflect-metadata": "^0.2.0",
     "rxjs": "^7.1.0",
     "zod": "^4.0.0"
   },
@@ -42,21 +54,22 @@
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
     "@nestjs/swagger": "catalog:",
+    "@nestjs/terminus": "catalog:",
     "@nestjs/testing": "catalog:",
     "@stardustsorcery/eslint-config": "workspace:*",
     "@stardustsorcery/tsconfig": "workspace:*",
-    "@types/jest": "catalog:",
+    "@stardustsorcery/vitest-config": "workspace:*",
+    "@swc/core": "catalog:",
     "@types/node": "catalog:",
     "@types/supertest": "catalog:",
     "eslint": "catalog:",
     "express": "catalog:",
-    "jest": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
     "supertest": "catalog:",
     "swagger-ui-express": "catalog:",
-    "ts-jest": "catalog:",
     "typescript": "catalog:",
+    "vitest": "catalog:",
     "zod": "catalog:"
   }
 }

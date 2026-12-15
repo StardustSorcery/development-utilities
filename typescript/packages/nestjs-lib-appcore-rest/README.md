@@ -1,33 +1,80 @@
 # `@stardustsorcery/nestjs-lib-appcore-rest`
 
-Zod v4 スキーマを Single Source of Truth として、NestJS REST コントローラの実行時バリデーション・レスポンス整形と OpenAPI 3.0 / Swagger ドキュメント生成を一元化するパッケージです。DTO クラスの二重定義は不要です。
+NestJS REST API 基盤パッケージです。RFC 9457 Problem Details（`application/problem+json`）による標準化された例外ハンドリングと、Zod v4 スキーマを Single Source of Truth としたリクエスト／レスポンス検証および OpenAPI 3.0 / Swagger ドキュメント生成を提供します。
+
+## 責務と境界（やること・やらないこと）
+
+- **やること**:
+  - **RFC 9457 Problem Details 例外フィルタ（`AppCoreRestModule`, `ProblemDetailsExceptionFilter`）**: `@stardustsorcery/lib-common` の `BaseError` 階層、`ZodValidationException`、NestJS `HttpException`（`class-validator` 配列メッセージを含む）、Express `body-parser` エラー、および未捕捉例外を `application/problem+json; charset=utf-8` へ統一変換します。`5xx` 応答時の内部メッセージ・スタックトレース秘匿、`instance` や自動 404 メッセージからのクエリ文字列除去、`Retry-After` やコントローラ側設定ヘッダ（`WWW-Authenticate` 等）の保持、`@stardustsorcery/nestjs-lib-appcore` の `RequestContextService`（`X-Request-Id`）との相関 ID 連携を自動で行います。
+  - **非 REST ルートとの安全な共存**: 同一 Express インスタンス上の `/trpc` や Kubernetes プローブ（`/livez`, `/readyz`, `/startupz`）、非 HTTP コンテキスト（`ws` / `rpc`）、および `@nestjs/terminus` の `503 HealthCheckResult` JSON 応答を上書きせず NestJS 標準の `BaseExceptionFilter` へ委譲します。
+  - **Zod 入出力検証・OpenAPI 3.0 一元化（`@ZodBody`, `@ZodQuery`, `@ZodParams`, `@ZodResponse`, `@ApiProblemResponse`, `setupSwagger`）**: DTO クラスの二重定義なしに実行時パース・未知フィールド除去・OpenAPI スキーマ生成を行います。
+- **やらないこと**:
+  - ビジネスドメイン固有のエラー定義（ドメイン層・ユースケース層では `@stardustsorcery/lib-common` の `ConflictError` や `ResourceNotFoundError` 等を継承して送出するだけで、コントローラ内の手動 `try/catch` 変換は不要です）。
+  - プロトコル非依存のヘルスプローブやプロセス全体の `AsyncLocalStorage` 相関コンテキスト管理（`@stardustsorcery/nestjs-lib-appcore` の責務）。
 
 ## インストール
 
 ```bash
-pnpm add @stardustsorcery/nestjs-lib-appcore-rest
+pnpm add @stardustsorcery/nestjs-lib-appcore-rest @stardustsorcery/nestjs-lib-appcore @stardustsorcery/lib-common
 ```
 
-Peer dependencies: `@nestjs/common`（`^11 || ^12`）, `@nestjs/swagger`（`^11 || ^12`）, `rxjs`（`^7.1`）, `zod`（`^4`）
+Peer dependencies: `@nestjs/common`（`^11 || ^12`）, `@nestjs/core`（`^11 || ^12`）, `@nestjs/swagger`（`^11 || ^12`）, `reflect-metadata`（`^0.2`）, `rxjs`（`^7.1`）, `zod`（`^4`）
 
-## 提供機能
+## 使い方
 
-### Zod デコレータ・パイプ・インターセプタ
-
-- **入力デコレータ（`@ZodBody`, `@ZodQuery`, `@ZodParams`）**: 単一の Zod スキーマから、`ZodValidationPipe` による実行時の検証・パースと、OpenAPI パラメータ／リクエストボディ定義（`io: 'input'` 変換により `.default(...)` 付き項目は任意扱い）および `400 Bad Request` レスポンス定義の登録を同時に行います（Zod の `.describe('...')` も OpenAPI の `description` に反映されます）。
-- **レスポンスデコレータ（`@ZodResponse`）**: Zod スキーマから OpenAPI のレスポンス定義（`io: 'output'` 変換）を登録するとともに、デフォルト（`validate: true`）で通常戻り値に対して `ZodResponseInterceptor` による実行時検証・整形（未知フィールドの除去等、不整合時は 500 応答）を行います。パフォーマンスを優先して実行時パースを省略したい場合や、例外送出（`throw new NotFoundException(...)` 等で Interceptor を経由しないエラー応答）の OpenAPI 定義のみを行いたい場合は `validate: false` を指定できます。また 2xx ステータス指定時はコントローラメソッドの戻り値型もコンパイル時に検査されます（実行時のステータス変更自体は `@HttpCode` 等を使用します）。
+### 1. モジュール登録と Swagger セットアップ
 
 ```ts
+import {Module} from '@nestjs/common';
+import {NestFactory} from '@nestjs/core';
+import {AppCoreModule} from '@stardustsorcery/nestjs-lib-appcore';
 import {
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  NotFoundException,
-  Post,
-} from '@nestjs/common';
+  AppCoreRestModule,
+  setupSwagger,
+} from '@stardustsorcery/nestjs-lib-appcore-rest';
+
+@Module({
+  imports: [
+    AppCoreModule.forRoot(),
+    AppCoreRestModule.forRoot({
+      // 省略時は RFC 9457 既定の "about:blank"
+      typeBaseUri: 'https://api.example.com/problems',
+    }),
+  ],
+})
+export class AppModule {}
+
+async function bootstrap(): Promise<void> {
+  const app = await NestFactory.create(AppModule);
+  app.setGlobalPrefix('api');
+
+  setupSwagger(app, {
+    title: 'Example API',
+    version: '1.0.0',
+    path: '/docs', // UI: /docs, JSON: /docs-json
+    enabled: process.env.NODE_ENV !== 'production',
+    configureDocument: builder => builder.addBearerAuth(),
+  });
+
+  await app.listen(3000);
+}
+```
+
+### 2. コントローラ実装（手動 `try/catch` 不要・Zod Single Source of Truth）
+
+- `@ZodBody` / `@ZodQuery` / `@ZodParams`: `ZodValidationPipe` による入力パース（`io: 'input'`）と、`400` `application/problem+json`（`ValidationProblemDetails`）レスポンス定義を同時登録します。`@ZodQuery` / `@ZodParams` にオブジェクト型以外のスキーマを渡した場合は起動時に `TypeError` で即時検知します。
+- `@ZodResponse`:
+  - 明示的に `2xx` の `status`（例: `status: HttpStatus.CREATED` や `HttpStatus.ACCEPTED`）を指定すると `@HttpCode(status)` も自動適用され、実行時ステータスと OpenAPI 定義の乖離やフィールド除去漏れを防ぎます。
+  - `status` を省略した場合（`@ZodResponse({ schema })`）、OpenAPI には `200` を登録しつつ、実行時は `@Post()` の `201` を含む任意の `2xx` レスポンスに対してスキーマ検証・未知フィールド除去（情報漏洩防止）を適用します。
+  - ボディを持たない `204 No Content` には `@ZodResponse({ status: HttpStatus.NO_CONTENT, description: '...' })`（`schema` 省略）を指定でき、`void` 戻り値型検査・`@HttpCode(204)`・`content` なしの OpenAPI 定義を一括適用します。
+- `@ApiProblemResponse`: `404` / `409` / `401` 等の RFC 9457 `application/problem+json` エラー応答を共通 `ProblemDetails` コンポーネント参照として OpenAPI に登録します。
+
+```ts
+import {Controller, Delete, Get, HttpStatus, Post} from '@nestjs/common';
 import {ApiOperation, ApiTags} from '@nestjs/swagger';
+import {ResourceNotFoundError} from '@stardustsorcery/lib-common';
 import {
+  ApiProblemResponse,
   ZodBody,
   ZodParams,
   ZodQuery,
@@ -48,11 +95,6 @@ const itemSchema = z.object({
   id: z.uuid(),
   name: z.string(),
 });
-const errorSchema = z.object({
-  statusCode: z.number().int(),
-  error: z.string().optional(),
-  message: z.string(),
-});
 
 @ApiTags('Items')
 @Controller('items')
@@ -62,7 +104,6 @@ export class ItemsController {
   @ZodResponse({
     status: HttpStatus.OK,
     schema: z.array(itemSchema),
-    validate: false, // 大量件数等で実行時パースを省略したい場合
   })
   list(
     @ZodQuery(listItemsQuerySchema)
@@ -79,57 +120,50 @@ export class ItemsController {
   @Get(':id')
   @ApiOperation({summary: 'Get an item by ID'})
   @ZodResponse({status: HttpStatus.OK, schema: itemSchema})
-  @ZodResponse({
+  @ApiProblemResponse({
     status: HttpStatus.NOT_FOUND,
-    schema: errorSchema,
     description: 'Item not found',
-    validate: false,
   })
   findOne(
     @ZodParams(itemIdParamSchema) params: z.output<typeof itemIdParamSchema>,
   ) {
     if (params.id === '00000000-0000-4000-8000-000000000000') {
-      throw new NotFoundException('Item not found');
+      // ProblemDetailsExceptionFilter が自動的に 404 application/problem+json へ変換
+      throw new ResourceNotFoundError('Item', params.id);
     }
     return {id: params.id, name: 'Sample'};
   }
 
   @Post()
-  @HttpCode(HttpStatus.CREATED)
   @ApiOperation({summary: 'Create an item'})
   @ZodResponse({status: HttpStatus.CREATED, schema: itemSchema})
   create(@ZodBody(createItemSchema) body: z.output<typeof createItemSchema>) {
     return {id: '11111111-1111-4111-8111-111111111111', name: body.name};
   }
+
+  @Delete(':id')
+  @ApiOperation({summary: 'Delete an item'})
+  @ZodResponse({status: HttpStatus.NO_CONTENT, description: 'Item deleted'})
+  @ApiProblemResponse({status: HttpStatus.NOT_FOUND})
+  remove(
+    @ZodParams(itemIdParamSchema) _params: z.output<typeof itemIdParamSchema>,
+  ): void {
+    return;
+  }
 }
 ```
 
-### Swagger セットアップ（`setupSwagger`）
+## 主要エクスポート一覧
 
-```ts
-import {setupSwagger} from '@stardustsorcery/nestjs-lib-appcore-rest';
-
-app.setGlobalPrefix('api');
-
-setupSwagger(app, {
-  title: 'Example API',
-  version: '1.0.0',
-  path: 'docs', // UI: /docs、JSON: /docs-json
-  configureDocument: builder => builder.addBearerAuth(),
-});
-```
-
-### エクスポート一覧
-
-| シンボル                                                             | 用途                                                                                                       |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `ZodBody` / `ZodBodyOptions`                                         | Zod スキーマからリクエストボディの実行時検証と OpenAPI 定義（`io: 'input'`）＋400 レスポンス定義を同時付与 |
-| `ZodQuery` / `ZodQueryOptions`                                       | オブジェクト型 Zod スキーマからクエリパラメータの実行時検証と OpenAPI 定義＋400 レスポンス定義を同時付与   |
-| `ZodParams` / `ZodParamsOptions`                                     | オブジェクト型 Zod スキーマからパスパラメータの実行時検証と OpenAPI 定義＋400 レスポンス定義を同時付与     |
-| `ZodResponse` / `ZodResponseOptions` / `ZodResponseDecorator`        | Zod スキーマから OpenAPI レスポンス定義と実行時レスポンス検証・整形（`validate: false` で無効化可）を付与  |
-| `ZodValidationPipe` / `ValidationErrorIssue`                         | Zod スキーマで入力を検証・変換し、失敗時に `BadRequestException` を送出する Pipe                           |
-| `ZodResponseInterceptor`                                             | 指定ステータスのレスポンス値を Zod スキーマで検証・整形する Interceptor                                    |
-| `setupSwagger` / `SwaggerSetupOptions`                               | OpenAPI 3.0 ドキュメント生成と Swagger UI / JSON エンドポイントのマウント                                  |
-| `zodToOpenApiSchema` / `ZodToOpenApiOptions` / `OpenApiSchemaObject` | Zod スキーマから OpenAPI 3.0 `SchemaObject` への変換関数（`{ io: 'input' \| 'output' }` の明示指定が必須） |
-| `httpErrorOpenApiSchema`                                             | NestJS 標準 `HttpException` レスポンス用 OpenAPI スキーマ                                                  |
-| `validationErrorOpenApiSchema`                                       | バリデーション失敗（400）レスポンス用 OpenAPI スキーマ                                                     |
+| シンボル                                                                | 用途                                                                                                                                                                          |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AppCoreRestModule`                                                     | `forRoot` / `forRootAsync`（`ConfigurableModuleBuilder` 準拠）で `ProblemDetailsExceptionFilter` をグローバル `APP_FILTER` 登録する動的モジュール                             |
+| `ProblemDetailsExceptionFilter`                                         | `BaseError`・`ZodValidationException`・`HttpException`・未知の `500` 例外を RFC 9457 `application/problem+json` に変換する例外フィルタ                                        |
+| `ProblemDetails` / `ValidationProblemDetails`                           | RFC 9457 レスポンス型定義および `buildProblemDetails` / `ERROR_CATEGORY_TO_HTTP_STATUS` 変換ユーティリティ                                                                    |
+| `ZodBody` / `ZodQuery` / `ZodParams`                                    | Zod スキーマから入力検証と OpenAPI 定義（`io: 'input'`）＋ `400 ValidationProblemDetails` 応答定義を一括付与するパラメータデコレータ                                          |
+| `ZodResponse`                                                           | Zod スキーマから OpenAPI 定義（`io: 'output'`）・`2xx` 自動 `@HttpCode`・実行時検証／未知フィールド除去（または `204 No Content` ボディなし定義）を付与するメソッドデコレータ |
+| `ApiProblemResponse`                                                    | RFC 9457 `application/problem+json` エラーレスポンスを OpenAPI に登録するデコレータ                                                                                           |
+| `ZodValidationPipe` / `ZodValidationException`                          | 入力検証 Pipe と構造化 `400` バリデーション例外                                                                                                                               |
+| `ZodResponseInterceptor` / `ZodResponseSerializationException`          | 出力検証・未知フィールド除去 Interceptor と内部契約違反例外（クライアントには `500` として秘匿）                                                                              |
+| `setupSwagger` / `zodToOpenApiSchema`                                   | `ProblemDetails` スキーマ自動登録・本番無効化（`enabled: false`）・パス正規化対応の Swagger セットアップと Zod -> OpenAPI 3.0 変換                                            |
+| `problemDetailsOpenApiSchema` / `validationProblemDetailsOpenApiSchema` | RFC 9457 OpenAPI 3.0 コンポーネントスキーマ定義                                                                                                                               |

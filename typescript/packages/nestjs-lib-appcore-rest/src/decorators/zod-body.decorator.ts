@@ -6,30 +6,36 @@ import {ZodValidationPipe} from '../validation/zod-validation.pipe.js';
 import {applyOpenApiMetadata} from './openapi-param-metadata.js';
 
 /**
- * {@link ZodBody} のオプション。
+ * Options for {@link ZodBody}.
  */
 export interface ZodBodyOptions {
   /**
-   * リクエストボディが必須かどうか。
+   * Whether the request body is required in OpenAPI metadata.
    *
    * @default true
    */
   readonly required?: boolean;
-  /** OpenAPI リクエストボディの説明。 */
+  /** OpenAPI request body description. */
   readonly description?: string;
-  /** バリデーション失敗時のエラーメッセージ。 */
+  /** Custom summary `detail` message on validation failure. */
   readonly errorMessage?: string;
 }
 
 /**
- * 単一の Zod スキーマでリクエストボディの実行時検証・パースと OpenAPI 定義（`@ApiBody` および `400 Bad Request` レスポンス）を同時に行うパラメータデコレータ。
+ * Parameter decorator combining runtime request body validation/parsing (`ZodValidationPipe`)
+ * with OpenAPI `@ApiBody` (`io: 'input'`) and `400` RFC 9457 `ValidationProblemDetails` response metadata.
  */
 export function ZodBody(
   schema: ZodType,
   options?: ZodBodyOptions,
 ): ParameterDecorator {
   const bodyDecorator = Body(
-    new ZodValidationPipe(schema, options?.errorMessage),
+    new ZodValidationPipe(
+      schema,
+      options?.errorMessage !== undefined
+        ? {errorMessage: options.errorMessage}
+        : undefined,
+    ),
   );
   const apiBodyDecorator = ApiBody({
     required: options?.required ?? true,

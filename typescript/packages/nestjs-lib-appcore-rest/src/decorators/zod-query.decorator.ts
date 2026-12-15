@@ -1,32 +1,33 @@
 import {Query} from '@nestjs/common';
 import {ApiQuery} from '@nestjs/swagger';
 import type {ZodType} from 'zod';
-import {ZodValidationPipe} from '../validation/zod-validation.pipe.js';
-import {
-  applyOpenApiMetadata,
-  extractObjectParameterSchemas,
-} from './openapi-param-metadata.js';
+import {createZodObjectParamDecorator} from './openapi-param-metadata.js';
 
 /**
- * {@link ZodQuery} のオプション。
+ * Options for {@link ZodQuery}.
  */
 export interface ZodQueryOptions {
-  /** バリデーション失敗時のエラーメッセージ。 */
+  /** Custom summary `detail` message on validation failure. */
   readonly errorMessage?: string;
 }
 
 /**
- * オブジェクト型 Zod スキーマ（`z.object({...})`）でクエリパラメータの実行時検証・パースと OpenAPI 定義（各プロパティの `@ApiQuery` および `400 Bad Request` レスポンス）を同時に行うパラメータデコレータ。
+ * Parameter decorator combining runtime query parameter validation/coercion (`ZodValidationPipe`)
+ * with OpenAPI `@ApiQuery` definitions (`io: 'input'`) and `400` RFC 9457 `ValidationProblemDetails` response metadata.
+ *
+ * Requires a Zod object schema (`z.object({...})`); throws a {@link TypeError} at startup otherwise.
  */
 export function ZodQuery(
   schema: ZodType,
   options?: ZodQueryOptions,
 ): ParameterDecorator {
-  const queryDecorator = Query(
-    new ZodValidationPipe(schema, options?.errorMessage),
-  );
-  const apiQueryDecorators = extractObjectParameterSchemas(schema, false).map(
-    param =>
+  return createZodObjectParamDecorator({
+    decoratorName: '@ZodQuery',
+    forceRequired: false,
+    schema,
+    errorMessage: options?.errorMessage,
+    createRouteDecorator: pipe => Query(pipe),
+    createApiDecorator: param =>
       ApiQuery({
         name: param.name,
         required: param.required,
@@ -35,10 +36,5 @@ export function ZodQuery(
           : {}),
         schema: param.schema,
       }),
-  );
-
-  return (target, propertyKey, parameterIndex) => {
-    queryDecorator(target, propertyKey, parameterIndex);
-    applyOpenApiMetadata(target, propertyKey, apiQueryDecorators);
-  };
+  });
 }

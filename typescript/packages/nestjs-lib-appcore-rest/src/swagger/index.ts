@@ -1,8 +1,10 @@
 export {setupSwagger, type SwaggerSetupOptions} from './setup-swagger.js';
 
 export {
-  httpErrorOpenApiSchema,
-  validationErrorOpenApiSchema,
+  PROBLEM_DETAILS_SCHEMA_NAME,
+  VALIDATION_PROBLEM_DETAILS_SCHEMA_NAME,
+  problemDetailsOpenApiSchema,
+  validationProblemDetailsOpenApiSchema,
   zodToOpenApiSchema,
   type OpenApiSchemaObject,
   type ZodToOpenApiOptions,
