@@ -13,11 +13,13 @@
     "access": "public"
   },
   "files": [
-    "index.js"
+    "index.js",
+    "README.md"
   ],
   "main": "./index.js",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.js",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "lint": "eslint .",

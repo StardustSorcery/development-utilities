@@ -1,10 +1,19 @@
 pre-commit:
   parallel: true
   commands:
+    root-format:
+      glob: '*.{json,yaml,yml,md}'
+      exclude:
+        - 'typescript/**'
+        - '**/CHANGELOG.md'
+      run: ./typescript/node_modules/.bin/prettier --config ./typescript/packages/prettier-config/index.js --ignore-path ./typescript/.prettierignore --check {staged_files}
     ts-format:
       root: typescript/
       glob: '*.{ts,tsx,js,mjs,cjs,json,yaml,yml,md}'
-      run: pnpm exec prettier --check {staged_files}
+      exclude:
+        - 'pnpm-lock.yaml'
+        - '**/CHANGELOG.md'
+      run: pnpm exec prettier --ignore-path .prettierignore --check {staged_files}
     ts-lint:
       root: typescript/
       glob: '*.{ts,tsx,js,mjs,cjs}'
@@ -16,6 +25,9 @@ pre-push:
     ts-typecheck:
       root: typescript/
       run: pnpm typecheck
+    ts-build:
+      root: typescript/
+      run: pnpm build
     ts-test:
       root: typescript/
       run: pnpm test

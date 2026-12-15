@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - apps/*
 
 minimumReleaseAge: 20160 # 2 weeks
 minimumReleaseAgeExclude:
@@ -9,14 +10,41 @@ trustPolicy: no-downgrade
 
 catalogMode: prefer
 catalog:
-  '@changesets/cli': ^3.0.3
   '@eslint/js': ^10.0.1
+  '@nestjs/common': ^11.2.11
+  '@nestjs/core': ^11.2.11
+  '@nestjs/platform-express': ^11.2.11
+  '@nestjs/swagger': ^11.4.8
+  '@nestjs/terminus': ^11.1.1
+  '@nestjs/testing': ^11.2.11
+  '@swc/core': ^1.16.22
+  '@trpc/client': ^11.29.5
+  '@trpc/server': ^11.29.5
+  '@types/express': ^5.0.6
+  '@types/node': ^24.0.0
+  '@types/supertest': ^7.2.1
   eslint: ^10.15.0
   eslint-config-prettier: ^10.1.8
   eslint-plugin-react-hooks: ^7.1.1
   eslint-plugin-react-refresh: ^0.5.8
+  express: ^5.2.1
   globals: ^17.14.0
   prettier: ^3.10.1
+  reflect-metadata: ^0.2.2
+  rxjs: ^7.8.2
+  supertest: ^7.3.2
+  swagger-ui-express: ^5.0.1
+  tsx: ^4.23.15
   turbo: ^2.11.13
   typescript: ^6.0.3
   typescript-eslint: ^8.73.0
+  unplugin-swc: ^2.0.0
+  vite: ^8.4.0
+  vitest: ^5.1.2
+  zod: ^4.6.7
+
+allowBuilds:
+  '@parcel/watcher': false
+  '@scarf/scarf': false
+  '@swc/core': true
+  esbuild: true

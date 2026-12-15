@@ -1,0 +1,11 @@
+{
+  "extends": "@stardustsorcery/tsconfig/base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true
+  },
+  "include": ["*.js", "*.mjs"]
+}

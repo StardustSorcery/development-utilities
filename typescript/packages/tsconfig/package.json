@@ -16,13 +16,15 @@
     "library.json",
     "react.json",
     "vite-react.json",
-    "nestjs.json"
+    "nestjs.json",
+    "README.md"
   ],
   "exports": {
     "./base.json": "./base.json",
     "./library.json": "./library.json",
     "./react.json": "./react.json",
     "./vite-react.json": "./vite-react.json",
-    "./nestjs.json": "./nestjs.json"
+    "./nestjs.json": "./nestjs.json",
+    "./package.json": "./package.json"
   }
 }

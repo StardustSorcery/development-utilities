@@ -11,6 +11,6 @@
     "emitDecoratorMetadata": true,
     "strictPropertyInitialization": false,
     "sourceMap": true,
-    "incremental": true
+    "incremental": false
   }
 }
