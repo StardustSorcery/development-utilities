@@ -16,6 +16,31 @@
       "release-type": "node",
       "package-name": "@stardustsorcery/eslint-config",
       "component": "ts-eslint-config"
+    },
+    "typescript/packages/lib-common": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/lib-common",
+      "component": "ts-lib-common"
+    },
+    "typescript/packages/lib-trpc": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/lib-trpc",
+      "component": "ts-lib-trpc"
+    },
+    "typescript/packages/nestjs-lib-appcore": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/nestjs-lib-appcore",
+      "component": "ts-nestjs-lib-appcore"
+    },
+    "typescript/packages/nestjs-lib-appcore-rest": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/nestjs-lib-appcore-rest",
+      "component": "ts-nestjs-lib-appcore-rest"
+    },
+    "typescript/packages/nestjs-lib-appcore-trpc": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/nestjs-lib-appcore-trpc",
+      "component": "ts-nestjs-lib-appcore-trpc"
     }
   }
 }

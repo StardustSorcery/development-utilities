@@ -14,6 +14,11 @@ on:
           - packages/tsconfig
           - packages/prettier-config
           - packages/eslint-config
+          - packages/lib-common
+          - packages/lib-trpc
+          - packages/nestjs-lib-appcore
+          - packages/nestjs-lib-appcore-rest
+          - packages/nestjs-lib-appcore-trpc
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
