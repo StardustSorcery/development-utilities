@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import {BaseError, isBaseError} from './base.error.js';
 
 const BASE_ERROR_BRAND = Symbol.for('@stardustsorcery/lib-common/BaseError');
@@ -94,6 +95,53 @@ describe('BaseError', () => {
 
       expect(foreignBaseError instanceof BaseError).toBe(false);
       expect(isBaseError(foreignBaseError)).toBe(true);
+    });
+
+    it('detects BaseError instances created in a different JavaScript realm (node:vm)', () => {
+      const crossRealmBrandedError: unknown = vm.runInNewContext(`
+        (() => {
+          const brand = Symbol.for('@stardustsorcery/lib-common/BaseError');
+          class CrossRealmError extends Error {
+            constructor(message) {
+              super(message);
+              this.name = 'CrossRealmError';
+              this.retryable = true;
+              this[brand] = true;
+            }
+          }
+          return new CrossRealmError('from vm realm');
+        })()
+      `);
+      const crossRealmPlainError: unknown = vm.runInNewContext(
+        `new Error('plain vm error')`,
+      );
+      const crossRealmFakeObject: unknown = vm.runInNewContext(`
+        ({
+          [Symbol.for('@stardustsorcery/lib-common/BaseError')]: true,
+          [Symbol.toStringTag]: 'Error',
+          name: 'SpoofedError',
+          message: 'not a real Error',
+          retryable: false,
+        })
+      `);
+
+      expect(crossRealmBrandedError instanceof Error).toBe(false);
+      expect(crossRealmBrandedError instanceof BaseError).toBe(false);
+      expect(isBaseError(crossRealmBrandedError)).toBe(true);
+      expect(isBaseError(crossRealmPlainError)).toBe(false);
+      expect(isBaseError(crossRealmFakeObject)).toBe(false);
+
+      // Verify Object.prototype.toString fallback path for older ES2023 runtimes without Error.isError
+      const errorRecord = Error as unknown as {isError?: unknown};
+      const originalIsError = errorRecord.isError;
+      errorRecord.isError = undefined;
+      try {
+        expect(isBaseError(crossRealmBrandedError)).toBe(true);
+        expect(isBaseError(crossRealmPlainError)).toBe(false);
+        expect(isBaseError(crossRealmFakeObject)).toBe(false);
+      } finally {
+        errorRecord.isError = originalIsError;
+      }
     });
 
     it('returns false when the brand symbol on an Error is not strictly true', () => {
