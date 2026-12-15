@@ -5,7 +5,7 @@
   "typescript/packages/vitest-config": "0.1.0",
   "typescript/packages/lib-common": "1.0.0",
   "typescript/packages/lib-trpc": "1.0.0",
-  "typescript/packages/nestjs-lib-appcore": "0.1.0",
+  "typescript/packages/nestjs-lib-appcore": "1.0.0",
   "typescript/packages/nestjs-lib-appcore-rest": "0.1.0",
   "typescript/packages/nestjs-lib-appcore-trpc": "0.1.0"
 }
