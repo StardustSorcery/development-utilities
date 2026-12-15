@@ -16,13 +16,15 @@
     "base.js",
     "react.js",
     "vite-react.js",
-    "nestjs.js"
+    "nestjs.js",
+    "README.md"
   ],
   "exports": {
     "./base": "./base.js",
     "./react": "./react.js",
     "./vite-react": "./vite-react.js",
-    "./nestjs": "./nestjs.js"
+    "./nestjs": "./nestjs.js",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "lint": "eslint .",
@@ -38,7 +40,7 @@
   },
   "peerDependencies": {
     "eslint": "^10.0.0",
-    "typescript": ">=5.8.0 <6.1.0"
+    "typescript": ">=5.8.0 <7.0.0"
   },
   "devDependencies": {
     "@stardustsorcery/tsconfig": "workspace:*",
