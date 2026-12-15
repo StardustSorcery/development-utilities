@@ -1,11 +1,9 @@
 {
   "extends": "@stardustsorcery/tsconfig/library.json",
   "compilerOptions": {
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
     "rootDir": "./src",
     "outDir": "./dist",
-    "types": ["node", "jest"]
+    "types": ["node"]
   },
   "include": ["src/**/*.ts"]
 }

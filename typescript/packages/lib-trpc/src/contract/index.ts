@@ -1,6 +1,11 @@
-export {implementRouter} from './implement-router.js';
-export type {
-  InferProcedureHandler,
-  InferRouterHandlers,
+export {
+  implementRouter,
+  type ImplementRouterOptions,
+} from './implement-router.js';
+export {
+  bindHandlerMethod,
+  type DefaultContextSentinel,
+  type InferRouterHandlers,
+  type InferRouterProcedureHandler,
 } from './infer-handlers.js';
-export {notImplemented} from './not-implemented.js';
+export {stubMutation, stubQuery} from './stub-procedures.js';

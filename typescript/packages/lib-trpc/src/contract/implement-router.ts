@@ -1,11 +1,21 @@
+import {isBaseError} from '@stardustsorcery/lib-common';
 import {
   initTRPC,
   type AnyProcedure,
   type AnyRouter,
   type TRPCRouterRecord,
-  type inferRouterContext,
+  type TRPCRuntimeConfigOptions,
 } from '@trpc/server';
-import type {InferRouterHandlers} from './infer-handlers.js';
+import {createTrpcErrorFormatter} from '../errors/error-formatter.js';
+import {
+  getTrpcErrorMetadata,
+  toTrpcError,
+  type TrpcErrorMapper,
+} from '../errors/error-mapping.js';
+import type {
+  DefaultContextSentinel,
+  InferRouterHandlers,
+} from './infer-handlers.js';
 
 interface InternalProcedureDef {
   readonly procedure: true;
@@ -14,6 +24,19 @@ interface InternalProcedureDef {
   readonly output?: unknown;
   readonly meta?: unknown;
   readonly middlewares: unknown[];
+  readonly experimental_caller?: boolean;
+}
+
+/**
+ * Optional server-side configuration applied when binding handlers to a stub contract router.
+ */
+export interface ImplementRouterOptions<TContext = unknown> {
+  /** Custom exception mapper consulted before fallback `INTERNAL_SERVER_ERROR` translation. */
+  readonly mapError?: TrpcErrorMapper;
+  /** Whether to include stack traces in formatted wire responses (`false` by default). */
+  readonly includeStack?: boolean;
+  /** Correlation ID resolver forwarded to `createTrpcErrorFormatter`. */
+  readonly resolveRequestId?: (ctx: TContext | undefined) => string | undefined;
 }
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -30,28 +53,124 @@ function isRouterInstance(value: unknown): value is AnyRouter {
 }
 
 function isProcedureFn(value: unknown): value is AnyProcedure {
-  return typeof value === 'function' && '_def' in value;
+  return (
+    typeof value === 'function' &&
+    '_def' in value &&
+    isObjectRecord(value._def) &&
+    value._def.procedure === true
+  );
+}
+
+function assertNoLazyRouters(router: AnyRouter, prefix: string[]): void {
+  const routerDef = router._def as unknown as Record<string, unknown>;
+  if (isObjectRecord(routerDef.lazy)) {
+    const lazyKeys = Object.keys(routerDef.lazy);
+    if (lazyKeys.length > 0) {
+      const fullPath = [...prefix, lazyKeys[0] ?? '<lazy>'].join('.');
+      throw new Error(
+        `implementRouter does not support lazy() sub-routers (found at "${fullPath}").`,
+      );
+    }
+  }
+}
+
+function getHandlerProperty(
+  target: Record<string, unknown>,
+  key: string,
+): unknown {
+  if (
+    key === 'constructor' &&
+    !Object.prototype.hasOwnProperty.call(target, 'constructor')
+  ) {
+    return undefined;
+  }
+
+  let current: object | null = target;
+  while (
+    current !== null &&
+    current !== Object.prototype &&
+    current !== Function.prototype
+  ) {
+    if (Object.prototype.hasOwnProperty.call(current, key)) {
+      return target[key];
+    }
+    current = Object.getPrototypeOf(current) as object | null;
+  }
+
+  return undefined;
 }
 
 /**
- * スタブ契約ルーターの各プロシージャ設定（`input` / `output` スキーマ・`meta`・カスタム middleware）を維持したまま、
- * 実ハンドラ関数群をバインドした実行可能な tRPC ルーターを生成する。
+ * Produces an executable server tRPC router from a stub contract router while preserving:
+ * - full `RootConfig` settings (`transformer`, `pathSeparator`, `defaultMeta`, `sse`, `jsonl`, `experimental`),
+ * - procedure `input` / `output` validators, `meta`, and custom `.use(...)` middlewares,
+ * - automatic `BaseError` (and optional `options.mapError`) translation across middlewares and resolvers,
+ * - secure-by-default wire error formatting (`includeStack: false`, 5xx message & stack masking).
  */
 export function implementRouter<
   TRouter extends AnyRouter,
-  TContext = inferRouterContext<TRouter>,
+  TContext = DefaultContextSentinel,
 >(
   stubRouter: TRouter,
-  handlers: InferRouterHandlers<TRouter, TContext>,
+  handlers: InferRouterHandlers<NoInfer<TRouter>, TContext>,
+  options?: ImplementRouterOptions<
+    [TContext] extends [DefaultContextSentinel] ? unknown : TContext
+  >,
 ): TRouter {
-  const stubConfig = stubRouter._def._config;
-  const t = initTRPC.create({
-    transformer: stubConfig.transformer,
-    errorFormatter: stubConfig.errorFormatter,
-    isDev: stubConfig.isDev,
+  if (!isRouterInstance(stubRouter)) {
+    throw new TypeError(
+      'implementRouter expected a valid tRPC router instance as the first argument.',
+    );
+  }
+
+  assertNoLazyRouters(stubRouter, []);
+
+  const stubConfig = stubRouter._def._config as unknown as Record<
+    string,
+    unknown
+  >;
+  const includeStack = options?.includeStack === true;
+  const customMapper = options?.mapError;
+
+  const {$types: _ignoredTypes, ...passthroughStubConfig} = stubConfig;
+
+  const runtimeConfig = {
+    ...passthroughStubConfig,
+    transformer: stubRouter._def._config.transformer,
+    errorFormatter: createTrpcErrorFormatter({
+      includeStack,
+      ...(options?.resolveRequestId !== undefined
+        ? {resolveRequestId: options.resolveRequestId}
+        : {}),
+    }),
+    isDev: includeStack,
     allowOutsideOfServer: true,
     isServer: true,
+  } as unknown as TRPCRuntimeConfigOptions<object, object>;
+
+  const t = initTRPC.create(runtimeConfig);
+
+  const errorBoundaryMiddleware = t.middleware(async ({next}) => {
+    const result = await next();
+    if (
+      !result.ok &&
+      result.error.code === 'INTERNAL_SERVER_ERROR' &&
+      result.error.cause !== undefined &&
+      getTrpcErrorMetadata(result.error) === undefined
+    ) {
+      const cause = result.error.cause;
+      const mappedByCustom = customMapper?.(cause);
+      if (mappedByCustom !== undefined) {
+        return {...result, error: mappedByCustom};
+      }
+      if (isBaseError(cause)) {
+        return {...result, error: toTrpcError(cause, customMapper)};
+      }
+    }
+    return result;
   });
+
+  const baseProcedure = t.procedure.use(errorBoundaryMiddleware);
 
   const walkRecord = (
     recordNode: Record<string, unknown>,
@@ -72,20 +191,32 @@ export function implementRouter<
       const pathLabel = currentPath.join('.');
 
       if (isProcedureFn(item)) {
-        const rawHandler = handlerNode[key];
+        const stubDef = item._def as unknown as InternalProcedureDef;
+        if (stubDef.experimental_caller === true) {
+          throw new Error(
+            `implementRouter does not support experimental_caller procedures (found at "${pathLabel}").`,
+          );
+        }
+
+        const rawHandler = getHandlerProperty(handlerNode, key);
         if (typeof rawHandler !== 'function') {
           throw new Error(
             `Missing tRPC handler function for procedure "${pathLabel}".`,
           );
         }
 
-        // ハンドラをクラスインスタンスとして渡した場合でもメソッド内の `this` が失われないよう bind する。
         const boundHandler = rawHandler.bind(handlerNode) as (
           opts: unknown,
         ) => unknown;
-        const stubDef = item._def as unknown as InternalProcedureDef;
-        // tRPC v11 の createResolver は `.input()` / `.output()` / `.use()` の middleware 群の末尾に
-        // resolver 実行用 middleware を 1 つ追加するため、末尾 1 件（notImplemented）のみを除外して差し替える。
+
+        const wrappedHandler = async (opts: unknown): Promise<unknown> => {
+          try {
+            return await boundHandler(opts);
+          } catch (error) {
+            throw toTrpcError(error, customMapper);
+          }
+        };
+
         const priorMiddlewares = Array.isArray(stubDef.middlewares)
           ? stubDef.middlewares.slice(0, -1)
           : [];
@@ -100,16 +231,14 @@ export function implementRouter<
           clonedDef.output = stubDef.output;
         }
 
-        const builder = t.procedure.concat({
+        const builder = baseProcedure.concat({
           _def: clonedDef,
-        } as unknown as Parameters<typeof t.procedure.concat>[0]);
+        } as unknown as Parameters<typeof baseProcedure.concat>[0]);
 
         if (stubDef.type === 'query') {
-          result[key] = builder.query(boundHandler);
+          result[key] = builder.query(wrappedHandler);
         } else if (stubDef.type === 'mutation') {
-          result[key] = builder.mutation(boundHandler);
-        } else if (stubDef.type === 'subscription') {
-          result[key] = builder.subscription(boundHandler);
+          result[key] = builder.mutation(wrappedHandler);
         } else {
           throw new Error(
             `Unsupported tRPC procedure type "${stubDef.type}" at "${pathLabel}".`,
@@ -119,15 +248,28 @@ export function implementRouter<
       }
 
       if (isRouterInstance(item)) {
+        assertNoLazyRouters(item, currentPath);
         const subRecord = item._def.record as Record<string, unknown>;
-        result[key] = walkRecord(subRecord, handlerNode[key], currentPath);
+        result[key] = walkRecord(
+          subRecord,
+          getHandlerProperty(handlerNode, key),
+          currentPath,
+        );
         continue;
       }
 
       if (isObjectRecord(item)) {
-        result[key] = walkRecord(item, handlerNode[key], currentPath);
+        result[key] = walkRecord(
+          item,
+          getHandlerProperty(handlerNode, key),
+          currentPath,
+        );
         continue;
       }
+
+      throw new Error(
+        `Unsupported tRPC router entry at "${pathLabel}" (lazy routers and non-procedure values are not supported).`,
+      );
     }
 
     return result;
