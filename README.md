@@ -74,5 +74,13 @@ pnpm test
 
 ## リリースフロー
 
-- [Conventional Commits](https://www.conventionalcommits.org/) に基づき、[`release-please-config.json`](./release-please-config.json)（`separate-pull-requests: true`・`initial-version: "0.1.0"`）および [`.release-please-manifest.json`](./.release-please-manifest.json) がパッケージ単位の独立した Release PR・CHANGELOG 生成を管理します。未公開の新規パッケージはマニフェストへ事前登録せず、`main` マージ後に `0.1.0` の初回 Release PR を自動作成させます。
+- [Conventional Commits](https://www.conventionalcommits.org/) に基づき、[`release-please-config.json`](./release-please-config.json)（`separate-pull-requests: true`・`always-update: true`・`initial-version: "0.1.0"`）および [`.release-please-manifest.json`](./.release-please-manifest.json) がパッケージ単位の独立した Release PR・CHANGELOG 生成とマニフェスト更新時の自動リベースを管理します。未公開の新規パッケージはマニフェストへ事前登録せず、`main` マージ後に `0.1.0` の初回 Release PR を自動作成させます。
 - Release PR のマージ時、[`.github/workflows/release.yml`](./.github/workflows/release.yml) がリリース対象パッケージを検出し、`strategy.matrix`（`fail-fast: false`）の独立ジョブおよび OIDC Trusted Publishing（`--provenance`）で npm へ公開します（`pnpm publish` が `workspace:^` / `catalog:` を公開バージョン範囲へ自動変換します）。特定パッケージの手動リカバリ公開が必要な場合は `workflow_dispatch` から対象パッケージを個別選択して実行できます。
+
+### 新規公開パッケージ追加手順（npm OIDC 48 時間検証ルール）
+
+npmjs の OIDC Trusted Publisher 設定は、**設定登録後 48 時間以内に少なくとも 1 回の OIDC 公開が成功しないと自動失効（`404` トークン交換エラー）する**仕様があります。新規公開パッケージを追加する際は以下の順序で初回公開まで完了させ、OIDC バインディングを恒久化してください：
+
+1. **リポジトリ登録（マニフェスト未登録）**: パッケージの `package.json`（`"version": "0.1.0"`・`"publishConfig": {"access": "public"}`）を作成し、[`release-please-config.json`](./release-please-config.json) と [`.github/workflows/release.yml`](./.github/workflows/release.yml)（`options` および `ORDER`）へ追加します。[`.release-please-manifest.json`](./.release-please-manifest.json) には追加しません。
+2. **`0.0.0` プレースホルダー公開と Trusted Publisher 登録**: ローカル（一時ディレクトリ等）から最小構成の `0.0.0` パッケージを `npm publish --access public` で初回作成し、npmjs のパッケージ設定画面で GitHub Actions Trusted Publisher（Owner: `StardustSorcery`, Repository: `development-utilities`, Workflow: `release.yml`）を登録します。
+3. **48 時間以内の初回 `0.1.0` OIDC 公開**: `main` マージ後に `release-please` が自動作成する `0.1.0` Release PR を **Trusted Publisher 登録から 48 時間以内にマージ**（依存関係の上流パッケージから順にマージ）し、GitHub Actions 経由の初回 OIDC 公開を完了させます（万一 48 時間超過で失効した場合は Trusted Publisher を再登録のうえ `workflow_dispatch` で対象パッケージを再実行します）。
