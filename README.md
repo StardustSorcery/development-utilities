@@ -31,6 +31,8 @@
 
 ## パッケージ依存関係
 
+ランタイム基盤パッケージ間の上流参照はすべて `peerDependencies`（公開時 `^1.0.0`）として宣言し、ダイヤモンド依存構成（REST + tRPC 併用等）における単一インスタンス・DI トークン共有を保証します。
+
 ```text
 @stardustsorcery/lib-common (zero-dependency universal core)
   ├── @stardustsorcery/lib-trpc (framework-agnostic tRPC v11 contract & error formatting)

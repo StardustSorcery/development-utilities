@@ -2,6 +2,16 @@
   "name": "@stardustsorcery/nestjs-lib-appcore-rest",
   "version": "0.1.0",
   "description": "REST API foundation for NestJS: RFC 9457 Problem Details exception filter, Zod request/response validation & decorators, and OpenAPI 3.0 / Swagger integration",
+  "keywords": [
+    "nestjs",
+    "rest",
+    "problem-details",
+    "rfc9457",
+    "openapi",
+    "swagger",
+    "zod",
+    "typescript"
+  ],
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -37,14 +47,12 @@
     "test": "vitest run",
     "clean": "rm -rf dist"
   },
-  "dependencies": {
-    "@stardustsorcery/lib-common": "workspace:^",
-    "@stardustsorcery/nestjs-lib-appcore": "workspace:^"
-  },
   "peerDependencies": {
     "@nestjs/common": "^11.0.0 || ^12.0.0",
     "@nestjs/core": "^11.0.0 || ^12.0.0",
     "@nestjs/swagger": "^11.0.0 || ^12.0.0",
+    "@stardustsorcery/lib-common": "workspace:^",
+    "@stardustsorcery/nestjs-lib-appcore": "workspace:^",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.1.0",
     "zod": "^4.0.0"
@@ -57,6 +65,8 @@
     "@nestjs/terminus": "catalog:",
     "@nestjs/testing": "catalog:",
     "@stardustsorcery/eslint-config": "workspace:*",
+    "@stardustsorcery/lib-common": "workspace:*",
+    "@stardustsorcery/nestjs-lib-appcore": "workspace:*",
     "@stardustsorcery/tsconfig": "workspace:*",
     "@stardustsorcery/vitest-config": "workspace:*",
     "@swc/core": "catalog:",

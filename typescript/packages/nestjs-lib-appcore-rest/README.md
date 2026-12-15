@@ -18,7 +18,7 @@ NestJS REST API 基盤パッケージです。RFC 9457 Problem Details（`applic
 pnpm add @stardustsorcery/nestjs-lib-appcore-rest @stardustsorcery/nestjs-lib-appcore @stardustsorcery/lib-common
 ```
 
-Peer dependencies: `@nestjs/common`（`^11 || ^12`）, `@nestjs/core`（`^11 || ^12`）, `@nestjs/swagger`（`^11 || ^12`）, `reflect-metadata`（`^0.2`）, `rxjs`（`^7.1`）, `zod`（`^4`）
+Peer dependencies: `@stardustsorcery/lib-common`（`^1.0`）, `@stardustsorcery/nestjs-lib-appcore`（`^1.0`）, `@nestjs/common`（`^11 || ^12`）, `@nestjs/core`（`^11 || ^12`）, `@nestjs/swagger`（`^11 || ^12`）, `reflect-metadata`（`^0.2`）, `rxjs`（`^7.1`）, `zod`（`^4`）
 
 ## 使い方
 

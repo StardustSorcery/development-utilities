@@ -2,6 +2,14 @@
   "name": "@stardustsorcery/nestjs-lib-appcore-trpc",
   "version": "0.1.0",
   "description": "NestJS dynamic module adapter for stub-first tRPC routers with automatic exception translation, 5xx masking, and request correlation context",
+  "keywords": [
+    "nestjs",
+    "trpc",
+    "express",
+    "error-handling",
+    "request-context",
+    "typescript"
+  ],
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -37,14 +45,12 @@
     "test": "vitest run",
     "clean": "rm -rf dist"
   },
-  "dependencies": {
-    "@stardustsorcery/lib-common": "workspace:^",
-    "@stardustsorcery/lib-trpc": "workspace:^",
-    "@stardustsorcery/nestjs-lib-appcore": "workspace:^"
-  },
   "peerDependencies": {
     "@nestjs/common": "^11.0.0 || ^12.0.0",
     "@nestjs/core": "^11.0.0 || ^12.0.0",
+    "@stardustsorcery/lib-common": "workspace:^",
+    "@stardustsorcery/lib-trpc": "workspace:^",
+    "@stardustsorcery/nestjs-lib-appcore": "workspace:^",
     "@trpc/server": "^11.0.0",
     "express": "^4.18.0 || ^5.0.0",
     "reflect-metadata": "^0.2.0"
@@ -58,8 +64,12 @@
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
+    "@nestjs/terminus": "catalog:",
     "@nestjs/testing": "catalog:",
     "@stardustsorcery/eslint-config": "workspace:*",
+    "@stardustsorcery/lib-common": "workspace:*",
+    "@stardustsorcery/lib-trpc": "workspace:*",
+    "@stardustsorcery/nestjs-lib-appcore": "workspace:*",
     "@stardustsorcery/tsconfig": "workspace:*",
     "@stardustsorcery/vitest-config": "workspace:*",
     "@swc/core": "catalog:",

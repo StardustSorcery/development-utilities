@@ -2,6 +2,13 @@
   "name": "@stardustsorcery/lib-common",
   "version": "0.1.0",
   "description": "Framework-agnostic TypeScript common utilities, semantic error taxonomy, and request correlation primitives",
+  "keywords": [
+    "errors",
+    "correlation-id",
+    "request-id",
+    "url",
+    "typescript"
+  ],
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

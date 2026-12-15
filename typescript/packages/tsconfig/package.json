@@ -2,6 +2,13 @@
   "name": "@stardustsorcery/tsconfig",
   "version": "0.3.0",
   "description": "Shared TypeScript configurations for StardustSorcery projects",
+  "keywords": [
+    "tsconfig",
+    "typescript",
+    "nestjs",
+    "react",
+    "vite"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
