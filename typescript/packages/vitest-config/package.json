@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/vitest-config",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Shared Vitest configuration presets for TypeScript and NestJS (SWC decorator metadata)",
   "keywords": [
     "vitest",
