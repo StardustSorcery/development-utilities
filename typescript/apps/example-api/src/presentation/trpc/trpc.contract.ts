@@ -5,7 +5,7 @@ import {
 } from '@stardustsorcery/lib-trpc';
 import {initTRPC, TRPCError} from '@trpc/server';
 import {
-  createTaskSchema,
+  createTaskTrpcInputSchema,
   deleteTaskResultSchema,
   listTasksInputSchema,
   taskIdParamSchema,
@@ -58,7 +58,7 @@ export const tasksContractRouter = t.router({
     .output(taskSchema)
     .query(notImplemented),
   create: protectedProcedure
-    .input(createTaskSchema)
+    .input(createTaskTrpcInputSchema)
     .output(taskSchema)
     .mutation(notImplemented),
   update: protectedProcedure

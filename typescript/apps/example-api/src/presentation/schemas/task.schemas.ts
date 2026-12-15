@@ -38,16 +38,16 @@ export const listTasksInputSchema = z.object({
     .int()
     .min(1)
     .max(100)
-    .default(20)
+    .optional()
     .describe('Maximum number of tasks to return'),
   offset: z
     .number()
     .int()
     .min(0)
-    .default(0)
+    .optional()
     .describe('Number of tasks to skip'),
 });
-export type ListTasksQueryDto = z.output<typeof listTasksInputSchema>;
+export type ListTasksTrpcInputDto = z.output<typeof listTasksInputSchema>;
 
 export const listTasksQuerySchema = z.object({
   status: taskStatusSchema.optional().describe('Filter tasks by status'),
@@ -72,6 +72,7 @@ export const listTasksQuerySchema = z.object({
     .default(0)
     .describe('Number of tasks to skip'),
 });
+export type ListTasksQueryDto = z.output<typeof listTasksQuerySchema>;
 
 export const createTaskSchema = z.object({
   title: z.string().trim().min(1).max(120).describe('Unique task title'),
@@ -84,6 +85,18 @@ export const createTaskSchema = z.object({
   status: taskStatusSchema.default('todo').describe('Initial task status'),
 });
 export type CreateTaskDto = z.output<typeof createTaskSchema>;
+
+export const createTaskTrpcInputSchema = z.object({
+  title: z.string().trim().min(1).max(120).describe('Unique task title'),
+  description: z
+    .string()
+    .trim()
+    .max(1000)
+    .optional()
+    .describe('Optional task details'),
+  status: taskStatusSchema.optional().describe('Initial task status'),
+});
+export type CreateTaskTrpcInputDto = z.output<typeof createTaskTrpcInputSchema>;
 
 export const updateTaskSchema = z
   .object({

@@ -4,9 +4,7 @@ import {TRPCError} from '@trpc/server';
 import {DuplicateTaskTitleError} from '../../../usecase/errors/duplicate-task-title.error.js';
 import {TaskUseCase} from '../../../usecase/task.usecase.js';
 import type {
-  CreateTaskDto,
   DeleteTaskResultDto,
-  ListTasksQueryDto,
   TaskDto,
   TaskListDto,
 } from '../../schemas/task.schemas.js';
@@ -17,9 +15,11 @@ export class TasksTrpcHandler implements TasksTrpcHandlers {
   constructor(private readonly taskUseCase: TaskUseCase) {}
 
   list({input}: Parameters<TasksTrpcHandlers['list']>[0]): TaskListDto {
-    // @trpc/server の BuiltProcedure 型はクライアント入力型（z.input）のみ保持するが、
-    // 実行時の resolver には Zod バリデータ適用後（default 解決済み）の z.output が渡される。
-    return this.taskUseCase.list(input as ListTasksQueryDto);
+    return this.taskUseCase.list({
+      ...input,
+      limit: input.limit ?? 20,
+      offset: input.offset ?? 0,
+    });
   }
 
   getById({input}: Parameters<TasksTrpcHandlers['getById']>[0]): TaskDto {
@@ -39,7 +39,13 @@ export class TasksTrpcHandler implements TasksTrpcHandlers {
 
   create({input, ctx}: Parameters<TasksTrpcHandlers['create']>[0]): TaskDto {
     try {
-      return this.taskUseCase.create(input as CreateTaskDto, ctx.actorId);
+      return this.taskUseCase.create(
+        {
+          ...input,
+          status: input.status ?? 'todo',
+        },
+        ctx.actorId,
+      );
     } catch (error) {
       if (error instanceof DuplicateTaskTitleError) {
         throw new TRPCError({
