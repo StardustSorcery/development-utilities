@@ -1,7 +1,7 @@
 {
   "typescript/packages/tsconfig": "1.0.0",
   "typescript/packages/prettier-config": "1.0.0",
-  "typescript/packages/eslint-config": "0.3.0",
+  "typescript/packages/eslint-config": "1.0.0",
   "typescript/packages/vitest-config": "0.1.0",
   "typescript/packages/lib-common": "1.0.0",
   "typescript/packages/lib-trpc": "1.0.0",
