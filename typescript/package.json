@@ -5,8 +5,8 @@
   "prettier": "@stardustsorcery/prettier-config",
   "scripts": {
     "dev": "turbo run dev",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "prettier --config ./packages/prettier-config/index.js --ignore-path .prettierignore --write ..",
+    "format:check": "prettier --config ./packages/prettier-config/index.js --ignore-path .prettierignore --check ..",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
