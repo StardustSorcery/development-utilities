@@ -1,27 +1,50 @@
-import type {
-  InjectionToken,
-  ModuleMetadata,
-  Provider,
-  Type,
+import {
+  ConfigurableModuleBuilder,
+  type ConfigurableModuleAsyncOptions,
+  type ConfigurableModuleOptionsFactory,
+  type InjectionToken,
+  type LoggerService,
+  type ModuleMetadata,
+  type Provider,
+  type Type,
 } from '@nestjs/common';
-import type {InferRouterHandlers} from '@stardustsorcery/lib-trpc';
+import type {
+  DefaultContextSentinel,
+  InferRouterHandlers,
+  TrpcErrorMapper,
+} from '@stardustsorcery/lib-trpc';
+import {resolveStaticMountPath} from '@stardustsorcery/nestjs-lib-appcore';
 import type {AnyRouter, inferRouterContext} from '@trpc/server';
 import type {
   CreateExpressContextOptions,
   createExpressMiddleware,
 } from '@trpc/server/adapters/express';
 
-type DefaultTrpcContext<TRouter extends AnyRouter> = AnyRouter extends TRouter
-  ? unknown
-  : inferRouterContext<TRouter>;
+/**
+ * Default URL path prefix on which `TrpcModule` mounts the tRPC HTTP middleware.
+ */
+export const DEFAULT_TRPC_PATH = '/trpc' as const;
 
 /**
- * {@link TrpcModule} の設定オブジェクトを DI コンテナへ登録するトークン。
+ * Default maximum number of batched procedure calls permitted in a single HTTP batch request.
+ */
+export const DEFAULT_TRPC_MAX_BATCH_SIZE = 100 as const;
+
+type RootTrpcContext<TRouter extends AnyRouter, TContext> = [TContext] extends [
+  DefaultContextSentinel,
+]
+  ? AnyRouter extends TRouter
+    ? unknown
+    : inferRouterContext<TRouter>
+  : TContext;
+
+/**
+ * DI token under which {@link TrpcOptions} is registered inside `TrpcModule`.
  */
 export const TRPC_MODULE_OPTIONS = Symbol('TRPC_MODULE_OPTIONS');
 
 /**
- * リクエストごとに tRPC コンテキストを生成する DI 管理用ファクトリインターフェース。
+ * DI-managed factory interface producing the tRPC context for each incoming HTTP request.
  */
 export interface TrpcContextFactory<TContext = unknown> {
   createContext(
@@ -30,88 +53,224 @@ export interface TrpcContextFactory<TContext = unknown> {
 }
 
 /**
- * 複数の DI プロバイダを注入して tRPC ハンドラツリーを組み立てるファクトリ定義。
+ * Factory definition assembling a router handler tree from one or more NestJS DI providers.
  */
 export interface TrpcHandlersFactory<
   TRouter extends AnyRouter,
-  TContext = DefaultTrpcContext<TRouter>,
+  TContext = DefaultContextSentinel,
 > {
-  /** 注入されたプロバイダからハンドラオブジェクトを構築するファクトリ関数。 */
+  /** Factory function returning the handler implementation tree for `TRouter`. */
   readonly useFactory: (
     ...args: never[]
   ) =>
     | InferRouterHandlers<TRouter, TContext>
     | Promise<InferRouterHandlers<TRouter, TContext>>;
-  /** `useFactory` の引数へ順番に注入する DI トークン配列。 */
+  /** Ordered NestJS DI tokens injected into `useFactory`. */
   readonly inject?: readonly InjectionToken[];
 }
 
 /**
- * {@link TrpcModuleOptions.handlers} に渡せるハンドラ指定形式（DI クラストークン・ファクトリ・直接オブジェクト）。
+ * Accepted handler specifications for {@link TrpcOptions.handlers}:
+ * - a `@Injectable()` handler class constructor (`Type<InferRouterHandlers<...>>`),
+ * - a DI factory `{ useFactory, inject? }`, or
+ * - a plain handler object.
  */
 export type TrpcHandlersOption<
   TRouter extends AnyRouter,
-  TContext = DefaultTrpcContext<TRouter>,
+  TContext = DefaultContextSentinel,
 > =
   | Type<InferRouterHandlers<TRouter, TContext>>
   | TrpcHandlersFactory<TRouter, TContext>
   | InferRouterHandlers<TRouter, TContext>;
 
 /**
- * tRPC リクエスト処理中に発生したエラーを受け取るコールバック型。
+ * Telemetry callback receiving unredacted server-side `TRPCError` instances (including original `cause`).
  */
-export type TrpcErrorHandler = NonNullable<
-  Parameters<typeof createExpressMiddleware>[0]['onError']
->;
+export type TrpcErrorHandler<TRouter extends AnyRouter = AnyRouter> =
+  NonNullable<
+    Parameters<typeof createExpressMiddleware<TRouter>>[0]['onError']
+  >;
 
 /**
- * {@link TrpcModule.register} の設定オプション。
+ * Callback setting custom HTTP response status or headers (`Cache-Control`, etc.) from tRPC call results.
  */
-export interface TrpcModuleOptions<
+export type TrpcResponseMetaFn<TRouter extends AnyRouter = AnyRouter> =
+  NonNullable<
+    Parameters<typeof createExpressMiddleware<TRouter>>[0]['responseMeta']
+  >;
+
+/**
+ * Runtime tRPC adapter options shared by `TrpcModule.forRoot` and `TrpcModule.forRootAsync`.
+ */
+export interface TrpcOptions<
   TRouter extends AnyRouter = AnyRouter,
-  TContext = DefaultTrpcContext<TRouter>,
+  TContext = DefaultContextSentinel,
 > {
   /**
-   * tRPC ミドルウェアをマウントするベースパス。
+   * Static URL path prefix on which the tRPC Express middleware is mounted
+   * (unaffected by `app.setGlobalPrefix(...)`). Must not be `'/'` or contain wildcard/parameter tokens.
    *
    * @default '/trpc'
    */
   readonly path?: string;
-  /** `@stardustsorcery/lib-trpc` 等で定義したスタブ契約ルーター。 */
+
+  /** Stub contract router created with `@stardustsorcery/lib-trpc`. */
   readonly router: TRouter;
-  /** ルーターの各プロシージャに対応するハンドラ実装（DI クラス・ファクトリ・直接オブジェクト）。 */
+
+  /** Procedure handler implementations bound to `router`. */
   readonly handlers: TrpcHandlersOption<TRouter, TContext>;
-  /** リクエストごとにコンテキストを生成するインライン関数（`contextFactory` より優先）。 */
+
+  /** Inline per-request context builder (takes precedence over `contextFactory` when both are provided). */
   readonly createContext?: (
     opts: CreateExpressContextOptions,
-  ) => TContext | Promise<TContext>;
-  /** リクエストごとにコンテキストを生成する DI プロバイダクラス。 */
-  readonly contextFactory?: Type<TrpcContextFactory<TContext>>;
-  /** エラー発生時のフック関数。 */
-  readonly onError?: TrpcErrorHandler;
-  /** モジュールスコープに追加インポートする NestJS モジュール群。 */
-  readonly imports?: ModuleMetadata['imports'];
-  /** モジュールスコープに追加登録する NestJS プロバイダ群。 */
-  readonly providers?: Provider[];
+  ) =>
+    | RootTrpcContext<TRouter, TContext>
+    | Promise<RootTrpcContext<TRouter, TContext>>;
+
+  /** DI-managed {@link TrpcContextFactory} class producing per-request tRPC context. */
+  readonly contextFactory?: Type<
+    TrpcContextFactory<RootTrpcContext<TRouter, TContext>>
+  >;
+
+  /**
+   * Optional custom exception mapper evaluated before built-in NestJS `HttpException`
+   * and `lib-common` `BaseError` translation.
+   */
+  readonly mapError?: TrpcErrorMapper;
+
+  /**
+   * Whether to include error stack traces (`data.stack`) in wire responses.
+   * Keep `false` in production to prevent internal stack disclosure.
+   *
+   * @default false
+   */
+  readonly exposeStackTrace?: boolean;
+
+  /**
+   * Maximum number of procedure calls allowed in a single HTTP batch request.
+   * Protects against batch-amplification DoS attacks.
+   *
+   * @default 100
+   */
+  readonly maxBatchSize?: number;
+
+  /**
+   * Whether HTTP request batching (`?batch=1`) is enabled.
+   *
+   * @default true
+   */
+  readonly allowBatching?: boolean;
+
+  /**
+   * Whether clients may invoke `query` procedures via `POST` (`methodOverride`).
+   *
+   * @default false
+   */
+  readonly allowMethodOverride?: boolean;
+
+  /**
+   * Custom HTTP response metadata hook (composed over built-in `Retry-After` header propagation).
+   */
+  readonly responseMeta?: TrpcResponseMetaFn<TRouter>;
+
+  /**
+   * Server-side error telemetry hook invoked with the unredacted `TRPCError` and `cause`.
+   */
+  readonly onError?: TrpcErrorHandler<TRouter>;
+
+  /**
+   * Custom NestJS `LoggerService` used for `5xx` error logging, or `false` to disable built-in error logging.
+   */
+  readonly logger?: LoggerService | false;
 }
 
 /**
- * {@link TrpcModule.registerAsync} の非同期設定オプション。
+ * Extra NestJS module-graph options supported by `TrpcModule.forRoot` and `TrpcModule.forRootAsync`.
  */
-export interface TrpcModuleAsyncOptions<
-  TRouter extends AnyRouter = AnyRouter,
-  TContext = DefaultTrpcContext<TRouter>,
-> {
-  /** モジュールスコープにインポートする NestJS モジュール群。 */
+export interface TrpcModuleExtraOptions {
   readonly imports?: ModuleMetadata['imports'];
-  /** `useFactory` の引数へ順番に注入する DI トークン配列。 */
-  readonly inject?: readonly InjectionToken[];
-  /** {@link TrpcModuleOptions} を生成する非同期／同期ファクトリ関数。 */
-  readonly useFactory: (
-    ...args: never[]
-  ) =>
-    | TrpcModuleOptions<TRouter, TContext>
-    | Promise<TrpcModuleOptions<TRouter, TContext>>;
-  /** モジュールスコープに追加登録する補助プロバイダ群。 */
   readonly extraProviders?: Provider[];
+}
+
+export const {ConfigurableModuleClass: TrpcConfigurableModuleClass} =
+  new ConfigurableModuleBuilder<TrpcOptions<AnyRouter, unknown>>({
+    optionsInjectionToken: TRPC_MODULE_OPTIONS,
+    alwaysTransient: true,
+  })
+    .setClassMethodName('forRoot')
+    .setFactoryMethodName('createTrpcOptions')
+    .setExtras<TrpcModuleExtraOptions>(
+      {imports: undefined, extraProviders: undefined},
+      (definition, extras) => ({
+        ...definition,
+        imports: [...(definition.imports ?? []), ...(extras.imports ?? [])],
+        providers: [
+          ...(definition.providers ?? []),
+          ...(extras.extraProviders ?? []),
+        ],
+      }),
+    )
+    .build();
+
+/**
+ * Synchronous registration options for `TrpcModule.forRoot`.
+ */
+export type TrpcModuleOptions<
+  TRouter extends AnyRouter = AnyRouter,
+  TContext = DefaultContextSentinel,
+> = TrpcOptions<TRouter, TContext> & TrpcModuleExtraOptions;
+
+/**
+ * DI class interface for `useClass` / `useExisting` in `TrpcModule.forRootAsync`.
+ */
+export type TrpcOptionsFactory<
+  TRouter extends AnyRouter = AnyRouter,
+  TContext = DefaultContextSentinel,
+> = ConfigurableModuleOptionsFactory<
+  TrpcOptions<TRouter, TContext>,
+  'createTrpcOptions'
+>;
+
+/**
+ * Asynchronous registration options for `TrpcModule.forRootAsync`.
+ */
+export type TrpcModuleAsyncOptions<
+  TRouter extends AnyRouter = AnyRouter,
+  TContext = DefaultContextSentinel,
+> = ConfigurableModuleAsyncOptions<
+  TrpcOptions<TRouter, TContext>,
+  'createTrpcOptions'
+> & {
+  readonly extraProviders?: Provider[];
+};
+
+export interface ValidatedTrpcConfig {
+  readonly mountPath: string;
+  readonly exposeStackTrace: boolean;
+  readonly maxBatchSize: number;
+}
+
+/**
+ * Normalizes and validates a tRPC Express mount path via {@link resolveStaticMountPath}
+ * (defaulting blank/omitted values to `'/trpc'`, rejecting root `'/'` and wildcard/parameter tokens).
+ */
+export function resolveTrpcMountPath(rawPath?: string): string {
+  return resolveStaticMountPath(rawPath, DEFAULT_TRPC_PATH, 'TrpcModule path', {
+    disallowRoot: true,
+  });
+}
+
+export function validateTrpcOptions(options: TrpcOptions): ValidatedTrpcConfig {
+  const mountPath = resolveTrpcMountPath(options.path);
+  const maxBatchSize = options.maxBatchSize ?? DEFAULT_TRPC_MAX_BATCH_SIZE;
+  if (!Number.isInteger(maxBatchSize) || maxBatchSize < 1) {
+    throw new RangeError(
+      `TrpcModule maxBatchSize must be a positive integer, received ${String(maxBatchSize)}.`,
+    );
+  }
+  return {
+    mountPath,
+    exposeStackTrace: options.exposeStackTrace === true,
+    maxBatchSize,
+  };
 }
