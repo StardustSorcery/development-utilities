@@ -19,6 +19,7 @@ const itemSchema = z.object({
 
 const errorSchema = z.object({
   statusCode: z.number().int(),
+  error: z.string().optional(),
   message: z.string(),
 });
 

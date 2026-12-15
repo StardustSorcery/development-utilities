@@ -6,13 +6,25 @@ import {
 } from './zod-openapi.js';
 
 describe('swagger/zod-openapi', () => {
+  it('requires explicit io option at compile time', () => {
+    const schema = z.object({id: z.string()});
+    const verifyCompileTimeConstraint = (): void => {
+      // @ts-expect-error options with explicit io ("input" | "output") is required
+      zodToOpenApiSchema(schema);
+      // @ts-expect-error empty options object without io is rejected
+      zodToOpenApiSchema(schema, {});
+    };
+
+    expect(verifyCompileTimeConstraint).toBeDefined();
+  });
+
   it('converts Zod v4 schemas to OpenAPI 3.0 schema objects without $schema', () => {
     const schema = z.object({
       title: z.string().min(2),
       count: z.number().int().optional(),
     });
 
-    const openApiSchema = zodToOpenApiSchema(schema);
+    const openApiSchema = zodToOpenApiSchema(schema, {io: 'output'});
     expect('$schema' in openApiSchema).toBe(false);
     expect(openApiSchema).toMatchObject({
       type: 'object',
@@ -35,7 +47,9 @@ describe('swagger/zod-openapi', () => {
     }) as {required?: string[]};
     expect(inputSchema.required).toEqual(['title']);
 
-    const outputSchema = zodToOpenApiSchema(schemaWithDefault) as {
+    const outputSchema = zodToOpenApiSchema(schemaWithDefault, {
+      io: 'output',
+    }) as {
       required?: string[];
     };
     expect(outputSchema.required).toEqual(['title', 'limit']);

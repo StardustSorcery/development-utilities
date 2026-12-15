@@ -75,7 +75,7 @@ export function ZodResponse<
     ...(options.description !== undefined
       ? {description: options.description}
       : {}),
-    schema: zodToOpenApiSchema(options.schema),
+    schema: zodToOpenApiSchema(options.schema, {io: 'output'}),
   });
 
   const composed =

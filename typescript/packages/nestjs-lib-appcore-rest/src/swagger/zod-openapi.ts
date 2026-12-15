@@ -50,14 +50,12 @@ export const validationErrorOpenApiSchema: OpenApiSchemaObject = {
  */
 export interface ZodToOpenApiOptions {
   /**
-   * 入力側（リクエスト）と出力側（レスポンス）のどちらの型形状を OpenAPI スキーマ化するか。
+   * 入力側（リクエスト）と出力側（レスポンス）のどちらの型形状を OpenAPI スキーマ化するか（明示指定必須）。
    *
    * - `'input'`: `.default(...)` 付きフィールドをクライアント送信上の任意項目（`required` 対象外）として出力する。
    * - `'output'`: パース・変換後のレスポンス形状として出力する。
-   *
-   * @default 'output'
    */
-  readonly io?: 'input' | 'output';
+  readonly io: 'input' | 'output';
 }
 
 /**
@@ -65,12 +63,12 @@ export interface ZodToOpenApiOptions {
  */
 export function zodToOpenApiSchema(
   schema: ZodType,
-  options?: ZodToOpenApiOptions,
+  options: ZodToOpenApiOptions,
 ): OpenApiSchemaObject {
   // JSON Schema で表現不能な型（Date 等）が含まれていても起動時に例外落ちしないよう `unrepresentable: 'any'` を指定する。
   const jsonSchema = z.toJSONSchema(schema, {
     target: 'openapi-3.0',
-    io: options?.io ?? 'output',
+    io: options.io,
     unrepresentable: 'any',
   }) as Record<string, unknown>;
   // OpenAPI 3.0 の SchemaObject ではトップレベルの `$schema` キーが許容されないため除外する。
