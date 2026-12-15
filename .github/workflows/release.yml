@@ -14,6 +14,7 @@ on:
           - packages/tsconfig
           - packages/prettier-config
           - packages/eslint-config
+          - packages/vitest-config
           - packages/lib-common
           - packages/lib-trpc
           - packages/nestjs-lib-appcore
@@ -49,25 +50,22 @@ jobs:
           PATHS_RELEASED: ${{ steps.release.outputs.paths_released }}
           TARGET_PACKAGE: ${{ inputs.typescript_package }}
         run: |
+          ORDER='["packages/tsconfig","packages/prettier-config","packages/eslint-config","packages/vitest-config","packages/lib-common","packages/lib-trpc","packages/nestjs-lib-appcore","packages/nestjs-lib-appcore-rest","packages/nestjs-lib-appcore-trpc"]'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             packages=$(jq -cn --arg pkg "$TARGET_PACKAGE" '[$pkg]')
           else
-            packages=$(jq -cn --argjson paths "${PATHS_RELEASED:-[]}" '[$paths[] | select(startswith("typescript/")) | ltrimstr("typescript/")]')
+            packages=$(jq -cn --argjson paths "${PATHS_RELEASED:-[]}" --argjson order "$ORDER" '[$paths[] | select(startswith("typescript/")) | ltrimstr("typescript/")] | sort_by([(. as $pkg | ($order | index($pkg)) // 999), .])')
           fi
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
   publish-typescript:
-    name: Publish (${{ matrix.package }})
+    name: Publish TypeScript Packages
     needs: release-please
     if: ${{ needs.release-please.outputs.ts_packages != '[]' && needs.release-please.outputs.ts_packages != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJson(needs.release-please.outputs.ts_packages) }}
     defaults:
       run:
         working-directory: typescript
@@ -101,13 +99,17 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Test
-        run: pnpm test
-
       - name: Build
         run: pnpm build
 
-      - name: Publish package
+      - name: Test
+        run: pnpm test
+
+      - name: Publish packages in topological order
         env:
-          PACKAGE_DIR: ./${{ matrix.package }}
-        run: pnpm --filter "$PACKAGE_DIR" publish --access public --provenance --no-git-checks
+          TS_PACKAGES: ${{ needs.release-please.outputs.ts_packages }}
+        run: |
+          for pkg in $(jq -r '.[]' <<< "$TS_PACKAGES"); do
+            echo "Publishing ./$pkg ..."
+            pnpm --filter "./$pkg" publish --access public --provenance --no-git-checks
+          done

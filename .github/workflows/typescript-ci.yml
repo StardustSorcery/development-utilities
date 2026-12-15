@@ -5,6 +5,10 @@ on:
     paths:
       - 'typescript/**'
       - '.tool-versions'
+      - 'lefthook.yml'
+      - 'release-please-config.json'
+      - '.release-please-manifest.json'
+      - 'README.md'
       - '.github/workflows/typescript-ci.yml'
   workflow_dispatch:
 
@@ -17,7 +21,7 @@ permissions:
 
 jobs:
   check:
-    name: Format, Lint, Typecheck, Test
+    name: Format, Lint, Typecheck, Build, Test
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -50,6 +54,9 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
 
       - name: Test
         run: pnpm test

@@ -1,6 +1,11 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "separate-pull-requests": true,
+  "plugins": [
+    {
+      "type": "node-workspace"
+    }
+  ],
   "packages": {
     "typescript/packages/tsconfig": {
       "release-type": "node",
@@ -16,6 +21,11 @@
       "release-type": "node",
       "package-name": "@stardustsorcery/eslint-config",
       "component": "ts-eslint-config"
+    },
+    "typescript/packages/vitest-config": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/vitest-config",
+      "component": "ts-vitest-config"
     },
     "typescript/packages/lib-common": {
       "release-type": "node",
