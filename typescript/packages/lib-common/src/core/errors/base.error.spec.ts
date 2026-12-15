@@ -1,180 +1,176 @@
 import vm from 'node:vm';
+import {describe, expect, it} from 'vitest';
 import {BaseError, isBaseError} from './base.error.js';
+import type {ErrorCategory} from './error-category.js';
 
 const BASE_ERROR_BRAND = Symbol.for('@stardustsorcery/lib-common/BaseError');
 
-class DefaultOptionsTestError extends BaseError {
-  override readonly name = 'DefaultOptionsTestError';
+class DefaultTestError extends BaseError {
+  override readonly name = 'DefaultTestError';
 }
 
-class RetryableTestError extends BaseError {
-  override readonly name = 'RetryableTestError';
-
+abstract class AbstractUpstreamError extends BaseError {
   constructor(message: string, options?: ErrorOptions) {
-    super(message, {errorOptions: options, retryable: true});
+    super(message, {
+      category: 'UPSTREAM',
+      cause: options?.cause,
+      retryable: true,
+    });
   }
 }
 
-class NonRetryableTestError extends BaseError {
-  override readonly name = 'NonRetryableTestError';
-
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, {errorOptions: options, retryable: false});
-  }
+class DerivedUpstreamError extends AbstractUpstreamError {
+  override readonly name = 'DerivedUpstreamError';
 }
 
-abstract class AbstractRetryableError extends BaseError {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, {errorOptions: options, retryable: true});
-  }
-}
+describe('BaseError & isBaseError', () => {
+  it('fails closed to INTERNAL category with expose = false and masked publicMessage by default', () => {
+    const error = new DefaultTestError('DB connection pool exhausted');
 
-class DerivedRetryableTestError extends AbstractRetryableError {
-  override readonly name = 'DerivedRetryableTestError';
-}
-
-describe('BaseError', () => {
-  describe('constructor options and properties', () => {
-    it('defaults retryable to false and leaves cause undefined when options are omitted', () => {
-      const error = new DefaultOptionsTestError('Something failed');
-
-      expect(error).toBeInstanceOf(Error);
-      expect(error).toBeInstanceOf(BaseError);
-      expect(error.name).toBe('DefaultOptionsTestError');
-      expect(error.message).toBe('Something failed');
-      expect(error.retryable).toBe(false);
-      expect(error.cause).toBeUndefined();
-      expect(error.stack).toBeDefined();
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toBeInstanceOf(BaseError);
+    expect(error).toMatchObject({
+      name: 'DefaultTestError',
+      message: 'DB connection pool exhausted',
+      category: 'INTERNAL',
+      code: 'INTERNAL_ERROR',
+      retryable: false,
+      expose: false,
+      publicMessage: 'Internal server error',
     });
-
-    it('sets retryable = true and bridges errorOptions.cause to Error', () => {
-      const rootCause = new Error('ECONNRESET');
-      const error = new RetryableTestError('Temporary upstream failure', {
-        cause: rootCause,
-      });
-
-      expect(error.name).toBe('RetryableTestError');
-      expect(error.message).toBe('Temporary upstream failure');
-      expect(error.retryable).toBe(true);
-      expect(error.cause).toBe(rootCause);
-    });
-
-    it('sets retryable = false and bridges non-Error cause values via errorOptions', () => {
-      const rawCause = {code: 'INVALID_STATE'};
-      const error = new NonRetryableTestError('Domain rule violated', {
-        cause: rawCause,
-      });
-
-      expect(error.name).toBe('NonRetryableTestError');
-      expect(error.retryable).toBe(false);
-      expect(error.cause).toBe(rawCause);
-    });
-
-    it('preserves retryable and overridden name across multi-level inheritance', () => {
-      const error = new DerivedRetryableTestError('Nested transient failure');
-
-      expect(error).toBeInstanceOf(BaseError);
-      expect(error).toBeInstanceOf(AbstractRetryableError);
-      expect(error.name).toBe('DerivedRetryableTestError');
-      expect(error.retryable).toBe(true);
-    });
+    expect(error.cause).toBeUndefined();
+    expect(error.issues).toBeUndefined();
+    expect(error.retryAfterSeconds).toBeUndefined();
   });
 
-  describe('isBaseError', () => {
-    it('returns true for concrete BaseError subclass instances', () => {
-      expect(isBaseError(new DefaultOptionsTestError('err'))).toBe(true);
-      expect(isBaseError(new RetryableTestError('err'))).toBe(true);
-      expect(isBaseError(new DerivedRetryableTestError('err'))).toBe(true);
+  it('bridges cause across multi-level inheritance and keeps BASE_ERROR_BRAND non-enumerable', () => {
+    const cause = new Error('ECONNRESET');
+    const error = new DerivedUpstreamError('Transient upstream failure', {
+      cause,
     });
 
-    it('returns true for a foreign Error carrying the global BaseError brand symbol set to true', () => {
-      const foreignBaseError = Object.assign(new Error('from other version'), {
-        [BASE_ERROR_BRAND]: true as const,
-        retryable: false,
-      });
-
-      expect(foreignBaseError instanceof BaseError).toBe(false);
-      expect(isBaseError(foreignBaseError)).toBe(true);
+    expect(error).toBeInstanceOf(BaseError);
+    expect(error).toBeInstanceOf(AbstractUpstreamError);
+    expect(error).toMatchObject({
+      name: 'DerivedUpstreamError',
+      category: 'UPSTREAM',
+      code: 'UPSTREAM_ERROR',
+      retryable: true,
+      expose: false,
+      publicMessage: 'Upstream service error',
+      cause,
     });
 
-    it('detects BaseError instances created in a different JavaScript realm (node:vm)', () => {
-      const crossRealmBrandedError: unknown = vm.runInNewContext(`
-        (() => {
-          const brand = Symbol.for('@stardustsorcery/lib-common/BaseError');
-          class CrossRealmError extends Error {
-            constructor(message) {
-              super(message);
-              this.name = 'CrossRealmError';
-              this.retryable = true;
-              this[brand] = true;
-            }
+    expect(BASE_ERROR_BRAND in error).toBe(true);
+    expect(Object.getOwnPropertySymbols(error)).not.toContain(BASE_ERROR_BRAND);
+    expect(BASE_ERROR_BRAND in Object.assign({}, error)).toBe(false);
+  });
+
+  it('clones and freezes issues while rejecting invalid category, blank code, or invalid retryAfterSeconds', () => {
+    const mutableIssues = [{path: 'title', message: 'Required'}];
+    const error = new DefaultTestError('Validation failed', {
+      category: 'VALIDATION',
+      issues: mutableIssues,
+      retryAfterSeconds: 0,
+    });
+
+    mutableIssues.push({path: 'extra', message: 'Mutated'});
+    expect(error.issues).toEqual([{path: 'title', message: 'Required'}]);
+    expect(Object.isFrozen(error.issues)).toBe(true);
+    expect(Object.isFrozen(error.issues?.[0])).toBe(true);
+    expect(error.retryAfterSeconds).toBe(0);
+
+    expect(
+      () =>
+        new DefaultTestError('bad', {
+          category: 'UNKNOWN' as ErrorCategory,
+        }),
+    ).toThrow(RangeError);
+    expect(() => new DefaultTestError('bad', {code: '   '})).toThrow(
+      RangeError,
+    );
+    expect(() => new DefaultTestError('bad', {retryAfterSeconds: -1})).toThrow(
+      RangeError,
+    );
+    expect(
+      () => new DefaultTestError('bad', {retryAfterSeconds: Number.NaN}),
+    ).toThrow(RangeError);
+  });
+
+  it('validates same-realm, foreign-version, and cross-realm (node:vm) instances while rejecting spoofed or incomplete objects', () => {
+    expect(isBaseError(new DefaultTestError('err'))).toBe(true);
+    expect(isBaseError(new DerivedUpstreamError('err'))).toBe(true);
+
+    const foreignValid = Object.assign(new Error('from other copy'), {
+      [BASE_ERROR_BRAND]: true as const,
+      category: 'CONFLICT' as const,
+      code: 'CONFLICT',
+      retryable: false,
+      expose: true,
+      publicMessage: 'from other copy',
+    });
+    expect(foreignValid instanceof BaseError).toBe(false);
+    expect(isBaseError(foreignValid)).toBe(true);
+
+    const foreignIncomplete = Object.assign(new Error('incomplete'), {
+      [BASE_ERROR_BRAND]: true as const,
+    });
+    expect(isBaseError(foreignIncomplete)).toBe(false);
+
+    const crossRealmBranded: unknown = vm.runInNewContext(`
+      (() => {
+        const brand = Symbol.for('@stardustsorcery/lib-common/BaseError');
+        class VmError extends Error {
+          constructor(msg) {
+            super(msg);
+            this.name = 'VmError';
+            this.category = 'UNAVAILABLE';
+            this.code = 'SERVICE_UNAVAILABLE';
+            this.retryable = true;
+            this.expose = false;
+            this.publicMessage = 'Service temporarily unavailable';
           }
-          return new CrossRealmError('from vm realm');
-        })()
-      `);
-      const crossRealmPlainError: unknown = vm.runInNewContext(
-        `new Error('plain vm error')`,
-      );
-      const crossRealmFakeObject: unknown = vm.runInNewContext(`
-        ({
-          [Symbol.for('@stardustsorcery/lib-common/BaseError')]: true,
-          [Symbol.toStringTag]: 'Error',
-          name: 'SpoofedError',
-          message: 'not a real Error',
-          retryable: false,
-        })
-      `);
-
-      expect(crossRealmBrandedError instanceof Error).toBe(false);
-      expect(crossRealmBrandedError instanceof BaseError).toBe(false);
-      expect(isBaseError(crossRealmBrandedError)).toBe(true);
-      expect(isBaseError(crossRealmPlainError)).toBe(false);
-      expect(isBaseError(crossRealmFakeObject)).toBe(false);
-
-      // Verify Object.prototype.toString fallback path for older ES2023 runtimes without Error.isError
-      const errorRecord = Error as unknown as {isError?: unknown};
-      const originalIsError = errorRecord.isError;
-      errorRecord.isError = undefined;
-      try {
-        expect(isBaseError(crossRealmBrandedError)).toBe(true);
-        expect(isBaseError(crossRealmPlainError)).toBe(false);
-        expect(isBaseError(crossRealmFakeObject)).toBe(false);
-      } finally {
-        errorRecord.isError = originalIsError;
-      }
-    });
-
-    it('returns false when the brand symbol on an Error is not strictly true', () => {
-      const falsyBrandedError = Object.assign(new Error('not branded'), {
-        [BASE_ERROR_BRAND]: false,
-      });
-      const stringBrandedError = Object.assign(new Error('invalid brand'), {
-        [BASE_ERROR_BRAND]: 'true',
-      });
-
-      expect(isBaseError(falsyBrandedError)).toBe(false);
-      expect(isBaseError(stringBrandedError)).toBe(false);
-    });
-
-    it('returns false for non-Error objects even if they carry the brand symbol', () => {
-      const fakeObject = {
-        [BASE_ERROR_BRAND]: true,
-        name: 'FakeError',
-        message: 'not an Error instance',
+        }
+        Object.defineProperty(VmError.prototype, brand, { value: true });
+        return new VmError('from vm');
+      })()
+    `);
+    const crossRealmSpoofed: unknown = vm.runInNewContext(`
+      ({
+        [Symbol.for('@stardustsorcery/lib-common/BaseError')]: true,
+        [Symbol.toStringTag]: 'Error',
+        name: 'Spoofed',
+        message: 'not Error',
+        category: 'INTERNAL',
+        code: 'INTERNAL_ERROR',
         retryable: false,
-      };
+        expose: false,
+        publicMessage: 'Internal server error',
+      })
+    `);
 
-      expect(isBaseError(fakeObject)).toBe(false);
-    });
+    expect(isBaseError(crossRealmBranded)).toBe(true);
+    expect(isBaseError(crossRealmSpoofed)).toBe(false);
 
-    it('returns false for plain Error instances and primitive values', () => {
-      expect(isBaseError(new Error('plain'))).toBe(false);
-      expect(isBaseError(new TypeError('type'))).toBe(false);
-      expect(isBaseError(null)).toBe(false);
-      expect(isBaseError(undefined)).toBe(false);
-      expect(isBaseError('error')).toBe(false);
-      expect(isBaseError(500)).toBe(false);
-      expect(isBaseError({})).toBe(false);
-    });
+    const errorRecord = Error as unknown as {isError?: unknown};
+    const originalIsError = errorRecord.isError;
+    errorRecord.isError = undefined;
+    try {
+      expect(isBaseError(crossRealmBranded)).toBe(true);
+      expect(isBaseError(crossRealmSpoofed)).toBe(false);
+    } finally {
+      errorRecord.isError = originalIsError;
+    }
+
+    for (const candidate of [
+      new Error('plain'),
+      null,
+      undefined,
+      'x',
+      500,
+      {},
+    ]) {
+      expect(isBaseError(candidate)).toBe(false);
+    }
   });
 });

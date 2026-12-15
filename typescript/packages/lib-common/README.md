@@ -1,6 +1,9 @@
 # `@stardustsorcery/lib-common`
 
-ゼロ依存・フレームワーク非依存の TypeScript 共通ユーティリティパッケージです。Vite（フロントエンド）、NestJS、Domain / UseCase / Infra など、あらゆるアプリ・レイヤー・ライブラリから利用できます。
+ゼロ依存・フレームワーク非依存・ランタイム非依存（ブラウザ / Vite・Edge / Workers・Node.js・NestJS・Domain / UseCase / Infra）の TypeScript 共通基盤パッケージです。
+
+- **やること**: プロトコル非依存のセマンティックエラー階層（12 カテゴリ・機械可読エラーコード・外部公開境界 `expose` / `publicMessage`・構造化バリデーション `ValidationIssue`・リトライ制御）、リクエスト相関 ID（`x-request-id`）の検証・サニタイズ・生成プリミティブ、URL パス正規化・安全な pathname 抽出。
+- **やらないこと**: HTTP ステータス番号や RFC 9457 レスポンス形状、HTTP フレーミングエラー（413 / 415 等）、tRPC エラーコード、NestJS / Express 型、`node:async_hooks`（`AsyncLocalStorage` は `@stardustsorcery/nestjs-lib-appcore` の責務）、特定バリデーションライブラリ（`zod` 等）へのランタイム依存。
 
 ## インストール
 
@@ -10,65 +13,80 @@ pnpm add @stardustsorcery/lib-common
 
 ## 提供機能
 
-### 共通エラークラス（`BaseError`, `ResourceNotFoundError`, `isBaseError`）
+### 1. セマンティックエラー階層（`BaseError`, `ErrorCategory`, 12 標準具象エラー群）
 
-HTTP / tRPC / gRPC などのプレゼンテーション層に依存しない汎用エラークラス群です。
+UseCase / Domain / Infra 層が HTTP や tRPC の詳細を知ることなく例外を表現し、プレゼンテーション層（`@stardustsorcery/nestjs-lib-appcore-rest` / `@stardustsorcery/lib-trpc` / `@stardustsorcery/nestjs-lib-appcore-trpc`）で個別の `try/catch` なしに自動変換するためのエラーモデルです。
 
-- `BaseError`: `readonly retryable: boolean`（`options` 省略時は既定 `false`、`options: BaseErrorOptions` 指定時は明示必須）、`errorOptions?: ErrorOptions`（`cause` 等を標準 `Error` へブリッジ）、`abstract override readonly name: string`（minify 後も維持される文字列リテラル名の強制）、およびクロス realm（`node:vm` / `iframe` 等）・複数バージョン跨ぎに対応した `Symbol.for` ブランドを備えた抽象基底エラー。
-- `ResourceNotFoundError`: `BaseError` を継承し `retryable = false` に固定されたリソース不在エラー（`message` 省略時は `'Resource not found'`、第 2 引数に `ErrorOptions` 指定可）。
-- `isBaseError(error)`: 値が `BaseError`（別バンドル・別バージョン・別 realm のインスタンスを含む）かを判定する型ガード。
+- **`BaseError`**:
+  - `category: ErrorCategory`（省略時は fail-closed な `'INTERNAL'`）
+  - `code: string`（安定した機械可読エラーコード。例: `'RESOURCE_NOT_FOUND'`, `'DUPLICATE_TASK_TITLE'`）
+  - `retryable: boolean`（再試行可否フラグ）
+  - `expose: boolean` & `publicMessage: string`（4xx 系は既定 `expose: true`、5xx / 内部障害系は既定 `expose: false` で外部向けメッセージを自動マスクしつつ、サーバーログ用の `error.message` / `error.cause` を保持）
+  - `issues?: readonly ValidationIssue[]`（イミュータブル凍結配列）/ `retryAfterSeconds?: number`
+  - クロス realm（`node:vm` / `iframe`）・複数バンドル間対応の非列挙 `Symbol.for` ブランドおよび `isBaseError(error)` 型ガード
 
 ```ts
 import {
-  BaseError,
+  ConflictError,
   ResourceNotFoundError,
-  isBaseError,
+  UpstreamError,
 } from '@stardustsorcery/lib-common';
 
-class TemporaryUpstreamError extends BaseError {
-  override readonly name = 'TemporaryUpstreamError';
+export class DuplicateTaskTitleError extends ConflictError {
+  override readonly name = 'DuplicateTaskTitleError';
 
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, {errorOptions: options, retryable: true});
+  constructor(title: string, options?: ErrorOptions) {
+    super(`A task with title '${title}' already exists`, {
+      code: 'DUPLICATE_TASK_TITLE',
+      cause: options?.cause,
+    });
   }
 }
 
-export function toLogMetadata(error: unknown): {
-  name: string;
-  retryable: boolean;
-} {
-  if (isBaseError(error)) {
-    return {name: error.name, retryable: error.retryable};
-  }
-  return {name: 'UnknownError', retryable: false};
-}
+const notFound = new ResourceNotFoundError('Task', 'task-1');
+// notFound.category === 'NOT_FOUND', notFound.expose === true
 
-const notFound = new ResourceNotFoundError("Task 'task-1' was not found");
-const transient = new TemporaryUpstreamError('Upstream timed out', {
+const upstream = new UpstreamError('Redis 10.0.1.9:6379 ETIMEDOUT', {
   cause: new Error('ETIMEDOUT'),
 });
-toLogMetadata(notFound); // { name: 'ResourceNotFoundError', retryable: false }
-toLogMetadata(transient); // { name: 'TemporaryUpstreamError', retryable: true }
+// upstream.category === 'UPSTREAM', upstream.expose === false
+// upstream.publicMessage === 'Upstream service error'
 ```
 
-### URL パス正規化（`normalizeUrlPath`）
+#### 標準エラーカテゴリと具象クラス一覧
 
-エンドポイントやミドルウェアのマウントパス等を「先頭スラッシュあり・末尾スラッシュなし（ルート `'/'` を除く）」に正規化します。未指定・空白時は `defaultPath`（既定 `'/'`）も同じ規則で正規化してフォールバックします。
+| `ErrorCategory`         | 具象クラス                | 既定 `code`               | 既定 `retryable` | 既定 `expose` |
+| ----------------------- | ------------------------- | ------------------------- | ---------------- | ------------- |
+| `'VALIDATION'`          | `ValidationError`         | `'VALIDATION_FAILED'`     | `false`          | `true`        |
+| `'UNPROCESSABLE'`       | `UnprocessableError`      | `'UNPROCESSABLE_CONTENT'` | `false`          | `true`        |
+| `'UNAUTHORIZED'`        | `UnauthorizedError`       | `'UNAUTHORIZED'`          | `false`          | `true`        |
+| `'FORBIDDEN'`           | `ForbiddenError`          | `'FORBIDDEN'`             | `false`          | `true`        |
+| `'NOT_FOUND'`           | `ResourceNotFoundError`   | `'RESOURCE_NOT_FOUND'`    | `false`          | `true`        |
+| `'CONFLICT'`            | `ConflictError`           | `'CONFLICT'`              | `false`          | `true`        |
+| `'PRECONDITION_FAILED'` | `PreconditionFailedError` | `'PRECONDITION_FAILED'`   | `false`          | `true`        |
+| `'RATE_LIMITED'`        | `RateLimitError`          | `'RATE_LIMITED'`          | `true`           | `true`        |
+| `'TIMEOUT'`             | `TimeoutError`            | `'TIMEOUT'`               | `true`           | `false`       |
+| `'UPSTREAM'`            | `UpstreamError`           | `'UPSTREAM_ERROR'`        | `true`           | `false`       |
+| `'UNAVAILABLE'`         | `ServiceUnavailableError` | `'SERVICE_UNAVAILABLE'`   | `true`           | `false`       |
+| `'INTERNAL'`            | `InternalError`           | `'INTERNAL_ERROR'`        | `false`          | `false`       |
+
+### 2. バリデーションエラー正規化（`ValidationIssue`, `formatValidationPath`, `extractValidationIssues`）
+
+Zod や Standard Schema v1 準拠バリデータの内部 AST コードにクライアントを結合させず、`{ readonly path?: string; readonly message: string }` 配列へゼロ依存で正規化します（空文字列キー `[""]` も `path: ""` として保持し、ルート要素 `[]` のみ `path` を省略）。
+
+### 3. リクエスト相関 ID プリミティブ（`REQUEST_ID_HEADER`, `RequestContext`, `sanitizeRequestId`, `resolveRequestId`）
+
+ヘッダインジェクション（CRLF）・ログインジェクション（制御文字 / ANSI エスケープ）・過大長文字列を防ぐ厳格な相関 ID 検証（`^[A-Za-z0-9._:-]{1,128}$`）と Web 標準 `globalThis.crypto.randomUUID()` ベースのフォールバック生成を提供します。
 
 ```ts
-import {normalizeUrlPath} from '@stardustsorcery/lib-common';
+import {resolveRequestId, sanitizeRequestId} from '@stardustsorcery/lib-common';
 
-normalizeUrlPath('api/trpc/', '/trpc'); // '/api/trpc'
-normalizeUrlPath('   ', '/livez'); // '/livez'
-normalizeUrlPath('/'); // '/'
+sanitizeRequestId('  req-42  '); // 'req-42'
+sanitizeRequestId('bad\r\nSet-Cookie: x=1'); // undefined
+resolveRequestId(undefined); // UUID v4
 ```
 
-### エクスポート一覧
+### 4. URL パス正規化と pathname 抽出（`normalizeUrlPath`, `extractUrlPathname`）
 
-| シンボル                | 種別             | 用途                                                                                        |
-| ----------------------- | ---------------- | ------------------------------------------------------------------------------------------- |
-| `BaseError`             | 抽象クラス       | `retryable` フラグ・明示 `name`・クロス realm 対応ブランドを持つ抽象基底エラー              |
-| `BaseErrorOptions`      | 型（`type`）     | `BaseError` コンストラクタオプション（`retryable: boolean` 必須、`errorOptions?` 任意）     |
-| `isBaseError`           | 関数（型ガード） | 同一・異種 realm および複数バージョン間対応の `BaseError` インスタンス判定関数              |
-| `ResourceNotFoundError` | クラス           | `retryable = false` 固定のリソース不在エラー（`new ResourceNotFoundError(msg?, options?)`） |
-| `normalizeUrlPath`      | 関数             | URL / マウントパスを先頭スラッシュ付き・末尾スラッシュなし（`'/'` 除く）に正規化する関数    |
+- `normalizeUrlPath(path?, defaultPath?)`: 静的マウントパスを「重複スラッシュ圧縮・先頭スラッシュあり・末尾スラッシュなし（`'/'` を除く）」に正規化し、`?`・`#`・`\`・内部空白・ASCII 制御文字を含む不正入力には `RangeError` を送出します。
+- `extractUrlPathname(rawUrl)`: 未信頼のリクエスト URL から制御文字・`?query`・`#fragment` を除去し、重複スラッシュを圧縮した安全な pathname（既定 `'/'`）を抽出します。

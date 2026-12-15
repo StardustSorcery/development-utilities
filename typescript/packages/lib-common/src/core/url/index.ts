@@ -1,1 +1,1 @@
-export {normalizeUrlPath} from './normalize-url-path.js';
+export {extractUrlPathname, normalizeUrlPath} from './normalize-url-path.js';

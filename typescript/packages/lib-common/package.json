@@ -1,9 +1,10 @@
 {
   "name": "@stardustsorcery/lib-common",
   "version": "0.1.0",
-  "description": "Framework-agnostic TypeScript common utilities and semantic error classes",
+  "description": "Framework-agnostic TypeScript common utilities, semantic error taxonomy, and request correlation primitives",
   "license": "MIT",
   "type": "module",
+  "sideEffects": false,
   "repository": {
     "type": "git",
     "url": "git+https://github.com/StardustSorcery/development-utilities.git",
@@ -17,28 +18,32 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
       "default": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
+    "src",
+    "!src/**/*.spec.ts",
+    "!src/**/*.test.ts",
     "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests",
+    "test": "vitest run",
     "clean": "rm -rf dist"
   },
   "devDependencies": {
     "@stardustsorcery/eslint-config": "workspace:*",
     "@stardustsorcery/tsconfig": "workspace:*",
-    "@types/jest": "catalog:",
+    "@stardustsorcery/vitest-config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "jest": "catalog:",
-    "ts-jest": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }
