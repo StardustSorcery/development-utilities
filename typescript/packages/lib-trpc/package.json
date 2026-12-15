@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/lib-trpc",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Framework-agnostic tRPC v11 stub contract utilities, router handler injection, and safe error formatting",
   "keywords": [
     "trpc",
