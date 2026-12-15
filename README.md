@@ -74,4 +74,5 @@ pnpm test
 
 ## リリースフロー
 
-- [Conventional Commits](https://www.conventionalcommits.org/) に基づき、[`release-please-config.json`](./release-please-config.json)（`node-workspace` プラグイン有効）および [`.github/workflows/release.yml`](./.github/workflows/release.yml) が各公開パッケージのバージョン更新・CHANGELOG 生成・トポロジカル順序での npm provenance 付き公開を自動化します。
+- [Conventional Commits](https://www.conventionalcommits.org/) に基づき、[`release-please-config.json`](./release-please-config.json)（`separate-pull-requests: true`・`initial-version: "0.1.0"`）および [`.release-please-manifest.json`](./.release-please-manifest.json) がパッケージ単位の独立した Release PR・CHANGELOG 生成を管理します。未公開の新規パッケージはマニフェストへ事前登録せず、`main` マージ後に `0.1.0` の初回 Release PR を自動作成させます。
+- Release PR のマージ時、[`.github/workflows/release.yml`](./.github/workflows/release.yml) がリリース対象パッケージを検出し、`strategy.matrix`（`fail-fast: false`）の独立ジョブおよび OIDC Trusted Publishing（`--provenance`）で npm へ公開します（`pnpm publish` が `workspace:^` / `catalog:` を公開バージョン範囲へ自動変換します）。特定パッケージの手動リカバリ公開が必要な場合は `workflow_dispatch` から対象パッケージを個別選択して実行できます。

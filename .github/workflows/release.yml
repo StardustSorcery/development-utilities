@@ -59,13 +59,17 @@ jobs:
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
   publish-typescript:
-    name: Publish TypeScript Packages
+    name: Publish (${{ matrix.package }})
     needs: release-please
     if: ${{ needs.release-please.outputs.ts_packages != '[]' && needs.release-please.outputs.ts_packages != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.release-please.outputs.ts_packages) }}
     defaults:
       run:
         working-directory: typescript
@@ -105,11 +109,7 @@ jobs:
       - name: Test
         run: pnpm test
 
-      - name: Publish packages in topological order
+      - name: Publish package
         env:
-          TS_PACKAGES: ${{ needs.release-please.outputs.ts_packages }}
-        run: |
-          for pkg in $(jq -r '.[]' <<< "$TS_PACKAGES"); do
-            echo "Publishing ./$pkg ..."
-            pnpm --filter "./$pkg" publish --access public --provenance --no-git-checks
-          done
+          PACKAGE_DIR: ./${{ matrix.package }}
+        run: pnpm --filter "$PACKAGE_DIR" publish --access public --provenance --no-git-checks
