@@ -1,113 +1,168 @@
-import type {
-  InjectionToken,
-  LoggerService,
-  ModuleMetadata,
-  Provider,
+import {
+  ConfigurableModuleBuilder,
+  type ConfigurableModuleOptionsFactory,
+  type InjectionToken,
+  type LoggerService,
+  type ModuleMetadata,
+  type Provider,
 } from '@nestjs/common';
 import type {
   HealthIndicatorFunction,
   HealthIndicatorStatus,
   TerminusModuleOptions,
 } from '@nestjs/terminus';
+import {filterExportableImports} from '../internal/module-utils.js';
 
 export type HealthErrorLogStyle = NonNullable<
   TerminusModuleOptions['errorLogStyle']
 >;
 
 /**
- * {@link HealthModule} の設定オブジェクトを DI コンテナへ登録するトークン。
+ * Injection token for {@link HealthOptions} in {@link HealthModule}.
  */
 export const HEALTH_MODULE_OPTIONS = Symbol('HEALTH_MODULE_OPTIONS');
 
 /**
- * DI プロバイダを注入して {@link HealthIndicatorFunction} 配列を構築するファクトリ定義。
+ * DI factory building an array of {@link HealthIndicatorFunction}s from injected NestJS providers.
  */
 export interface HealthIndicatorsFactory {
-  /** 注入されたプロバイダからインジケータ関数配列を生成するファクトリ関数。 */
+  /** Factory function returning indicator functions from injected providers. */
   readonly useFactory: (
     ...args: never[]
   ) =>
     | readonly HealthIndicatorFunction[]
     | Promise<readonly HealthIndicatorFunction[]>;
-  /** `useFactory` の引数へ順番に注入する DI トークン配列。 */
+  /** DI tokens injected in order into `useFactory`. */
   readonly inject?: readonly InjectionToken[];
 }
 
 /**
- * Liveness / Readiness の追加インジケータ指定形式（配列または DI ファクトリ）。
+ * Custom health indicators specification (static array or DI factory).
  */
 export type HealthIndicatorsOption =
   readonly HealthIndicatorFunction[] | HealthIndicatorsFactory;
 
 /**
- * {@link HealthModule.register} の設定オプション。
+ * Runtime configuration options for {@link HealthModule} (returned by async factories).
  */
-export interface HealthModuleOptions {
+export interface HealthOptions {
   /**
-   * Liveness Probe エンドポイントのパス（`app.setGlobalPrefix` の影響を受けないルートパス）。
+   * Whether HTTP probe route mounting and shutdown draining are enabled.
+   *
+   * @default true
+   */
+  readonly enabled?: boolean;
+  /**
+   * Liveness Probe endpoint path (mounted at root, unaffected by `app.setGlobalPrefix`).
    *
    * @default '/livez'
    */
   readonly livenessPath?: string;
   /**
-   * Readiness Probe エンドポイントのパス（`app.setGlobalPrefix` の影響を受けないルートパス）。
+   * Readiness Probe endpoint path (mounted at root, unaffected by `app.setGlobalPrefix`).
    *
    * @default '/readyz'
    */
   readonly readinessPath?: string;
   /**
-   * 起動時の Liveness 初期状態。
+   * Startup Probe endpoint path (mounted at root, unaffected by `app.setGlobalPrefix`),
+   * or `false` to disable mounting a separate startup probe endpoint.
+   *
+   * @default '/startupz'
+   */
+  readonly startupPath?: string | false;
+  /**
+   * Initial Liveness state at boot.
    *
    * @default 'up'
    */
   readonly initialLiveness?: HealthIndicatorStatus;
   /**
-   * 起動時の Readiness 初期状態。
-   * キャッシュウォームアップ完了後に `HealthStateService.setReadinessUp()` で開放したい場合は `'down'` を指定する。
+   * Initial Readiness state at boot.
    *
    * @default 'up'
    */
   readonly initialReadiness?: HealthIndicatorStatus;
-  /** Liveness チェックに追加するカスタムインジケータ群。 */
+  /**
+   * Initial Startup state at boot.
+   *
+   * @default 'up'
+   */
+  readonly initialStartup?: HealthIndicatorStatus;
+  /**
+   * Additional **process-local** Liveness indicators.
+   * Do **NOT** check external dependencies (databases, caches, upstream APIs) in Liveness probes;
+   * register external dependency checks in {@link readinessIndicators} instead.
+   */
   readonly livenessIndicators?: HealthIndicatorsOption;
-  /** Readiness チェックに追加するカスタムインジケータ群（DB・外部接続確認など）。 */
+  /**
+   * Additional Readiness indicators (e.g. database pool, cache, downstream service connectivity).
+   */
   readonly readinessIndicators?: HealthIndicatorsOption;
   /**
-   * `SIGTERM` 受信時にトラフィックドレインを待機するミリ秒数（`@nestjs/terminus` へ委譲）。
+   * Additional Startup indicators evaluated on {@link startupPath}.
+   */
+  readonly startupIndicators?: HealthIndicatorsOption;
+  /**
+   * Milliseconds to wait during OS-signal graceful shutdown (after flipping `/readyz` to `503 shutting_down`
+   * while keeping `/livez` `200 OK`) so Kubernetes EndpointsSlice / Load Balancers drain traffic.
    *
    * @default 0
    */
   readonly gracefulShutdownTimeoutMs?: number;
   /**
-   * ヘルスチェック失敗時のエラーログ出力形式（`@nestjs/terminus` へ委譲）。
+   * Error log output format delegated to `@nestjs/terminus`.
    *
    * @default 'json'
    */
   readonly errorLogStyle?: HealthErrorLogStyle;
-  /** `@nestjs/terminus` に渡すロガー設定（`false` でログ出力を無効化）。 */
+  /**
+   * Logger instance or boolean (`false` disables health check failure logging).
+   */
   readonly logger?: LoggerService | boolean;
-  /** `HealthStateService` をグローバルスコープで公開するかどうか。 */
-  readonly isGlobal?: boolean;
-  /** モジュールスコープに追加インポートする NestJS モジュール群。 */
-  readonly imports?: ModuleMetadata['imports'];
-  /** モジュールスコープに追加登録する NestJS プロバイダ群。 */
-  readonly providers?: Provider[];
 }
 
-/**
- * {@link HealthModule.registerAsync} の非同期設定オプション。
- */
-export interface HealthModuleAsyncOptions {
-  /** `HealthStateService` をグローバルスコープで公開するかどうか。 */
+export interface HealthModuleExtras {
+  /** Whether to expose {@link HealthStateService} and Terminus providers globally. */
   readonly isGlobal?: boolean;
-  /** モジュールスコープにインポートする NestJS モジュール群。 */
+  /** Additional NestJS modules imported into `HealthModule`'s DI scope. */
   readonly imports?: ModuleMetadata['imports'];
-  /** `useFactory` の引数へ順番に注入する DI トークン配列。 */
-  readonly inject?: readonly InjectionToken[];
-  /** {@link HealthModuleOptions} を生成する非同期／同期ファクトリ関数。 */
-  readonly useFactory: (
-    ...args: never[]
-  ) => HealthModuleOptions | Promise<HealthModuleOptions>;
-  /** モジュールスコープに追加登録する補助プロバイダ群。 */
+  /** Additional helper providers registered in `HealthModule`'s DI scope. */
   readonly extraProviders?: Provider[];
 }
+
+export const {
+  ConfigurableModuleClass: HealthOptionsHostConfigurableModuleClass,
+  OPTIONS_TYPE: HEALTH_OPTIONS_TYPE,
+  ASYNC_OPTIONS_TYPE: HEALTH_ASYNC_OPTIONS_TYPE,
+} = new ConfigurableModuleBuilder<HealthOptions>({
+  optionsInjectionToken: HEALTH_MODULE_OPTIONS,
+})
+  .setClassMethodName('forRoot')
+  .setFactoryMethodName('createHealthOptions')
+  .setExtras<HealthModuleExtras>({isGlobal: false}, (definition, extras) => {
+    const mergedImports = [
+      ...(definition.imports ?? []),
+      ...(extras.imports ?? []),
+    ];
+    return {
+      ...definition,
+      imports: mergedImports,
+      providers: [
+        ...(definition.providers ?? []),
+        ...(extras.extraProviders ?? []),
+      ],
+      exports: [
+        HEALTH_MODULE_OPTIONS,
+        ...filterExportableImports(mergedImports),
+      ],
+    };
+  })
+  .build();
+
+export type HealthModuleOptions = typeof HEALTH_OPTIONS_TYPE;
+export type HealthModuleAsyncOptions = typeof HEALTH_ASYNC_OPTIONS_TYPE;
+export type HealthOptionsFactory = ConfigurableModuleOptionsFactory<
+  HealthOptions,
+  'createHealthOptions'
+>;

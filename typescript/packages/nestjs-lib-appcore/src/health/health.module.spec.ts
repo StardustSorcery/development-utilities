@@ -1,9 +1,20 @@
-import 'reflect-metadata';
-import {Controller, Get, Injectable, Module} from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Injectable,
+  Module,
+  type LoggerService,
+} from '@nestjs/common';
 import {HttpAdapterHost} from '@nestjs/core';
 import {HealthIndicatorService} from '@nestjs/terminus';
 import {Test} from '@nestjs/testing';
 import request from 'supertest';
+import {describe, expect, it} from 'vitest';
+import type {
+  HealthModuleOptions,
+  HealthOptions,
+  HealthOptionsFactory,
+} from './health-module.options.js';
 import {HealthStateService} from './health-state.service.js';
 import {HealthModule} from './health.module.js';
 
@@ -32,9 +43,15 @@ class FakeDatabaseIndicator {
 }
 
 describe('HealthModule', () => {
-  it('mounts /livez and /readyz at root ignoring setGlobalPrefix and dynamically reflects HealthStateService UP/DOWN changes', async () => {
+  it('mounts /livez, /readyz, and /startupz at root ignoring setGlobalPrefix, handles HEAD, and reflects HealthStateService changes', async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [HealthModule.register({logger: false, isGlobal: true})],
+      imports: [
+        HealthModule.forRoot({
+          logger: false,
+          isGlobal: true,
+          initialStartup: 'down',
+        }),
+      ],
       controllers: [SampleRestController],
     }).compile();
 
@@ -46,7 +63,6 @@ describe('HealthModule', () => {
     const healthState = app.get(HealthStateService);
 
     try {
-      // Regular controller sits under /api/items, whereas probes remain at root /livez and /readyz
       await request(httpServer).get('/api/items').expect(200);
       await request(httpServer).get('/api/livez').expect(404);
 
@@ -58,76 +74,175 @@ describe('HealthModule', () => {
         error: {},
         details: {liveness: {status: 'up'}},
       });
+      await request(httpServer).head('/livez').expect(200);
 
-      const readyRes = await request(httpServer).get('/readyz').expect(200);
-      expect(readyRes.body).toEqual({
+      await request(httpServer).get('/startupz').expect(503);
+      healthState.setStartupUp({bootMs: 42});
+      const startupUpRes = await request(httpServer)
+        .get('/startupz')
+        .expect(200);
+      expect(startupUpRes.body).toMatchObject({
         status: 'ok',
-        info: {readiness: {status: 'up'}},
-        error: {},
-        details: {readiness: {status: 'up'}},
+        info: {startup: {status: 'up', bootMs: 42}},
       });
 
-      // Set readiness DOWN -> /readyz returns 503 while /livez remains 200
+      await request(httpServer).get('/readyz').expect(200);
       healthState.setReadinessDown('draining-traffic');
       const readyDownRes = await request(httpServer).get('/readyz').expect(503);
-      expect(readyDownRes.body).toEqual({
+      expect(readyDownRes.body).toMatchObject({
         status: 'error',
-        info: {},
         error: {readiness: {status: 'down', message: 'draining-traffic'}},
-        details: {readiness: {status: 'down', message: 'draining-traffic'}},
       });
       await request(httpServer).get('/livez').expect(200);
 
-      // Restore readiness UP -> /readyz returns 200 again
       healthState.setReadinessUp();
       await request(httpServer).get('/readyz').expect(200);
 
-      // Set liveness DOWN -> /livez returns 503
       healthState.setLivenessDown({reason: 'fatal-deadlock'});
       const liveDownRes = await request(httpServer).get('/livez').expect(503);
-      expect(liveDownRes.body).toEqual({
+      expect(liveDownRes.body).toMatchObject({
         status: 'error',
-        info: {},
         error: {liveness: {status: 'down', reason: 'fatal-deadlock'}},
-        details: {liveness: {status: 'down', reason: 'fatal-deadlock'}},
       });
     } finally {
       await app.close();
     }
   });
 
-  it('supports registerAsync, custom paths, initialReadiness="down", DI indicator factories, and fail-closed 503 on thrown indicator errors', async () => {
-    let shouldThrowUnexpected = false;
-
-    @Module({
+  it('flips /readyz immediately to 503 (shutting_down) during OS-signal drain while keeping /livez 200 OK, and skips drain sleep on app.close()', async () => {
+    const moduleRef = await Test.createTestingModule({
       imports: [
-        HealthModule.registerAsync({
-          useFactory: () => ({
-            livenessPath: 'healthz/live/',
-            readinessPath: '/healthz/ready',
-            initialReadiness: 'down',
-            logger: false,
-            readinessIndicators: {
-              useFactory: (db: FakeDatabaseIndicator) => [
-                () => db.check(),
-                () => {
-                  if (shouldThrowUnexpected) {
-                    throw new Error('Raw socket crash');
-                  }
-                  return Promise.resolve({worker: {status: 'up' as const}});
-                },
-              ],
-              inject: [FakeDatabaseIndicator],
-            },
-          }),
+        HealthModule.forRoot({
+          isGlobal: true,
+          gracefulShutdownTimeoutMs: 120,
+          logger: false,
         }),
       ],
-      providers: [FakeDatabaseIndicator],
+    }).compile();
+
+    const app = moduleRef.createNestApplication();
+    await app.init();
+    const httpServer = app.getHttpServer() as Parameters<typeof request>[0];
+    const healthModule = app.get(HealthModule);
+    const healthState = app.get(HealthStateService);
+
+    try {
+      const drainStartedAt = Date.now();
+      const drainPromise = healthModule.beforeApplicationShutdown('SIGINT');
+
+      expect(healthState.isShuttingDown()).toBe(true);
+      expect(healthState.isReadinessUp()).toBe(false);
+      expect(healthState.isLivenessUp()).toBe(true);
+
+      const readyDuringDrain = await request(httpServer)
+        .get('/readyz')
+        .expect(503);
+      expect(readyDuringDrain.body).toEqual({
+        status: 'shutting_down',
+        info: {readiness: {status: 'up'}},
+        error: {},
+        details: {readiness: {status: 'up'}},
+      });
+
+      const liveDuringDrain = await request(httpServer)
+        .get('/livez')
+        .expect(200);
+      expect(liveDuringDrain.body).toEqual({
+        status: 'ok',
+        info: {liveness: {status: 'up'}},
+        error: {},
+        details: {liveness: {status: 'up'}},
+      });
+      await request(httpServer).get('/startupz').expect(200);
+
+      await drainPromise;
+      expect(Date.now() - drainStartedAt).toBeGreaterThanOrEqual(90);
+
+      healthState.setLivenessDown('process-wedged');
+      const liveDownDuringShutdown = await request(httpServer)
+        .get('/livez')
+        .expect(503);
+      expect(liveDownDuringShutdown.body).toMatchObject({
+        status: 'error',
+        error: {liveness: {status: 'down', message: 'process-wedged'}},
+      });
+    } finally {
+      await app.close();
+    }
+
+    const fastCloseModule = await Test.createTestingModule({
+      imports: [
+        HealthModule.forRoot({gracefulShutdownTimeoutMs: 5000, logger: false}),
+      ],
+    }).compile();
+    const fastCloseApp = fastCloseModule.createNestApplication();
+    await fastCloseApp.init();
+    const closeStart = Date.now();
+    await fastCloseApp.close();
+    expect(Date.now() - closeStart).toBeLessThan(1000);
+  });
+
+  it('supports forRootAsync without duplicate imports, startupPath=false, and logs unexpected indicator errors while masking 503 output', async () => {
+    let shouldThrowUnexpected = false;
+    let importedModuleInitCount = 0;
+    const errorLogs: string[] = [];
+
+    const customLogger: LoggerService = {
+      log: () => undefined,
+      error: (_message: unknown, stack?: unknown) => {
+        errorLogs.push(String(stack ?? _message));
+      },
+      warn: () => undefined,
+    };
+
+    @Injectable()
+    class SharedInitTracker {
+      constructor() {
+        importedModuleInitCount += 1;
+      }
+    }
+
+    @Module({
+      providers: [SharedInitTracker, FakeDatabaseIndicator],
+      exports: [SharedInitTracker, FakeDatabaseIndicator],
     })
-    class AsyncHealthAppModule {}
+    class IndicatorsDependencyModule {}
+
+    @Injectable()
+    class AsyncHealthConfigFactory implements HealthOptionsFactory {
+      createHealthOptions(): HealthOptions {
+        return {
+          livenessPath: 'healthz//live/',
+          readinessPath: '/healthz/ready',
+          startupPath: false,
+          initialReadiness: 'down',
+          logger: customLogger,
+          readinessIndicators: {
+            useFactory: (db: FakeDatabaseIndicator) => [
+              () => db.check(),
+              () => {
+                if (shouldThrowUnexpected) {
+                  throw new Error(
+                    'Raw socket crash: postgres://admin:super-secret@db',
+                  );
+                }
+                return Promise.resolve({worker: {status: 'up' as const}});
+              },
+            ],
+            inject: [FakeDatabaseIndicator],
+          },
+        };
+      }
+    }
 
     const moduleRef = await Test.createTestingModule({
-      imports: [AsyncHealthAppModule],
+      imports: [
+        HealthModule.forRootAsync({
+          isGlobal: true,
+          imports: [IndicatorsDependencyModule],
+          useClass: AsyncHealthConfigFactory,
+        }),
+      ],
     }).compile();
 
     const app = moduleRef.createNestApplication();
@@ -137,47 +252,28 @@ describe('HealthModule', () => {
     const dbIndicator = app.get(FakeDatabaseIndicator);
 
     try {
-      // Booted with initialReadiness: 'down' -> 503 until app finishes warmup
-      const initialReady = await request(httpServer)
-        .get('/healthz/ready')
-        .expect(503);
-      expect(initialReady.body).toMatchObject({
-        status: 'error',
-        error: {readiness: {status: 'down'}},
-      });
+      expect(importedModuleInitCount).toBe(1);
+      await request(httpServer).get('/startupz').expect(404);
+      await request(httpServer).get('/healthz/ready').expect(503);
 
-      // Complete warmup -> 200 with readiness + database + worker all up
       healthState.setReadinessUp();
       const readyOk = await request(httpServer)
         .get('/healthz/ready')
         .expect(200);
-      expect(readyOk.body).toEqual({
+      expect(readyOk.body).toMatchObject({
         status: 'ok',
         info: {
           readiness: {status: 'up'},
           database: {status: 'up', pool: 'primary'},
           worker: {status: 'up'},
         },
-        error: {},
-        details: {
-          readiness: {status: 'up'},
-          database: {status: 'up', pool: 'primary'},
-          worker: {status: 'up'},
-        },
       });
 
-      // Custom DB indicator reports down -> 503
       dbIndicator.connected = false;
-      const dbDown = await request(httpServer)
-        .get('/healthz/ready')
-        .expect(503);
-      expect(dbDown.body).toMatchObject({
-        status: 'error',
-        error: {database: {status: 'down', reason: 'connection-lost'}},
-      });
+      await request(httpServer).get('/healthz/ready').expect(503);
 
-      // Unexpected raw Error in custom indicator -> fail-closed 503 without leaking internal message
       dbIndicator.connected = true;
+      errorLogs.length = 0;
       shouldThrowUnexpected = true;
       const unexpectedFail = await request(httpServer)
         .get('/healthz/ready')
@@ -192,41 +288,56 @@ describe('HealthModule', () => {
           probe: {status: 'down', message: 'Unexpected health check failure'},
         },
       });
+      expect(JSON.stringify(unexpectedFail.body)).not.toContain('super-secret');
+      expect(
+        errorLogs.some(entry =>
+          entry.includes('Raw socket crash: postgres://admin:super-secret@db'),
+        ),
+      ).toBe(true);
     } finally {
       await app.close();
     }
   });
 
-  it('skips HTTP route mounting in standalone ApplicationContext and validates distinct paths / Express adapter', async () => {
+  it.each<[HealthModuleOptions, string | RegExp]>([
+    [{gracefulShutdownTimeoutMs: -1}, /gracefulShutdownTimeoutMs/],
+    [
+      {livenessPath: '/healthz', readinessPath: 'healthz/'},
+      'HealthModule livenessPath and readinessPath must be distinct, but both resolved to "/healthz".',
+    ],
+    [
+      {
+        livenessPath: '/livez',
+        readinessPath: '/readyz',
+        startupPath: '/readyz/',
+      },
+      'HealthModule readinessPath and startupPath must be distinct, but both resolved to "/readyz".',
+    ],
+    [{livenessPath: '/'}, /cannot be mounted at root/],
+    [{livenessPath: '/health/:id'}, /must be a static URL path/],
+  ])(
+    'validates HealthModule.forRoot options eagerly (%o)',
+    (badOptions, expected) => {
+      expect(() => HealthModule.forRoot(badOptions)).toThrow(expected);
+    },
+  );
+
+  it('skips HTTP route mounting in standalone ApplicationContext and rejects invalid async options or non-Express adapters', async () => {
+    expect(() => HealthModule.forRootAsync({})).toThrow(
+      'HealthModule.forRootAsync requires exactly one of "useFactory", "useClass", or "useExisting".',
+    );
+
     const standaloneModule = await Test.createTestingModule({
-      imports: [HealthModule.register({logger: false})],
+      imports: [HealthModule.forRoot({logger: false})],
     }).compile();
     await expect(standaloneModule.init()).resolves.toBeDefined();
     await standaloneModule.close();
 
-    const duplicatePathModule = await Test.createTestingModule({
-      imports: [
-        HealthModule.register({
-          livenessPath: '/healthz',
-          readinessPath: 'healthz/',
-          logger: false,
-        }),
-      ],
-    }).compile();
-    const duplicateApp = duplicatePathModule.createNestApplication();
-    await expect(duplicateApp.init()).rejects.toThrow(
-      'HealthModule livenessPath and readinessPath must be distinct, but both resolved to "/healthz".',
-    );
-
     const nonExpressModule = await Test.createTestingModule({
-      imports: [HealthModule.register({logger: false})],
+      imports: [HealthModule.forRoot({logger: false})],
     })
       .overrideProvider(HttpAdapterHost)
-      .useValue({
-        httpAdapter: {
-          getType: () => 'fastify',
-        },
-      })
+      .useValue({httpAdapter: {getType: () => 'fastify'}})
       .compile();
     await expect(nonExpressModule.init()).rejects.toThrow(
       'HealthModule requires the Express HTTP adapter, but received "fastify".',

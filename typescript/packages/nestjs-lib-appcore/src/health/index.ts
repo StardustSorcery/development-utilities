@@ -5,6 +5,8 @@ export {
   type HealthIndicatorsOption,
   type HealthModuleAsyncOptions,
   type HealthModuleOptions,
+  type HealthOptions,
+  type HealthOptionsFactory,
 } from './health-module.options.js';
 
 export {

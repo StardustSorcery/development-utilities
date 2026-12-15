@@ -6,11 +6,11 @@ import {
 } from '@nestjs/terminus';
 import {
   HEALTH_MODULE_OPTIONS,
-  type HealthModuleOptions,
+  type HealthOptions,
 } from './health-module.options.js';
 
 /**
- * ヘルス状態に付与する追加メタデータ（`status` キーは予約済みのため除外）。
+ * Additional metadata attached to a health state indicator (`status` key is reserved by `@nestjs/terminus`).
  */
 export type HealthStateMetadata = Readonly<
   Record<string, unknown> & {readonly status?: never}
@@ -30,10 +30,8 @@ function normalizeDetails(
 }
 
 /**
- * NestJS アプリケーション内部から Kubernetes Liveness / Readiness の UP・DOWN 状態を動的に制御するサービス。
- *
- * `@nestjs/terminus` の {@link HealthIndicatorService} を内部で使用し、
- * メンテナンス移行・トラフィックドレイン・ウォームアップ待機・致命的障害検知などを表現できる。
+ * Service controlling dynamic Kubernetes Liveness, Readiness, Startup, and graceful-shutdown draining states
+ * from within a NestJS application.
  */
 @Injectable()
 export class HealthStateService {
@@ -41,52 +39,86 @@ export class HealthStateService {
   private livenessDetails: Record<string, unknown> | undefined;
   private readinessStatus: HealthIndicatorStatus;
   private readinessDetails: Record<string, unknown> | undefined;
+  private startupStatus: HealthIndicatorStatus;
+  private startupDetails: Record<string, unknown> | undefined;
+  private shuttingDown = false;
 
   constructor(
     private readonly healthIndicatorService: HealthIndicatorService,
     @Optional()
     @Inject(HEALTH_MODULE_OPTIONS)
-    options?: HealthModuleOptions,
+    options?: HealthOptions,
   ) {
     this.livenessStatus = options?.initialLiveness ?? 'up';
     this.readinessStatus = options?.initialReadiness ?? 'up';
+    this.startupStatus = options?.initialStartup ?? 'up';
   }
 
-  /** Liveness を `up`（正常）に設定する。 */
+  /** Marks Liveness as `up` (healthy). */
   setLivenessUp(details?: HealthStateMetadata | string): void {
     this.livenessStatus = 'up';
     this.livenessDetails = normalizeDetails(details);
   }
 
-  /** Liveness を `down`（異常・Pod 再起動対象）に設定する。 */
+  /** Marks Liveness as `down` (unrecoverable process state; Pod restart target). */
   setLivenessDown(details?: HealthStateMetadata | string): void {
     this.livenessStatus = 'down';
     this.livenessDetails = normalizeDetails(details);
   }
 
-  /** Readiness を `up`（トラフィック受付可能）に設定する。 */
+  /** Marks Readiness as `up` (ready to accept traffic, unless currently shutting down). */
   setReadinessUp(details?: HealthStateMetadata | string): void {
     this.readinessStatus = 'up';
     this.readinessDetails = normalizeDetails(details);
   }
 
-  /** Readiness を `down`（トラフィック受付停止・Service エンドポイント除外対象）に設定する。 */
+  /** Marks Readiness as `down` (temporarily unable to accept traffic; removed from Service endpoints). */
   setReadinessDown(details?: HealthStateMetadata | string): void {
     this.readinessStatus = 'down';
     this.readinessDetails = normalizeDetails(details);
   }
 
-  /** 現在の Liveness が `up` かどうかを返す。 */
+  /** Marks Startup as `up` (application initialization completed). */
+  setStartupUp(details?: HealthStateMetadata | string): void {
+    this.startupStatus = 'up';
+    this.startupDetails = normalizeDetails(details);
+  }
+
+  /** Marks Startup as `down` (application still initializing or failed startup check). */
+  setStartupDown(details?: HealthStateMetadata | string): void {
+    this.startupStatus = 'down';
+    this.startupDetails = normalizeDetails(details);
+  }
+
+  /**
+   * Marks the application as shutting down / draining traffic.
+   * Immediately causes {@link isReadinessUp} to return `false` while leaving {@link isLivenessUp} intact.
+   */
+  markShuttingDown(): void {
+    this.shuttingDown = true;
+  }
+
+  /** Returns whether the application has entered graceful shutdown / traffic draining. */
+  isShuttingDown(): boolean {
+    return this.shuttingDown;
+  }
+
+  /** Returns whether Liveness is currently `up`. */
   isLivenessUp(): boolean {
     return this.livenessStatus === 'up';
   }
 
-  /** 現在の Readiness が `up` かどうかを返す。 */
+  /** Returns whether Readiness is currently `up` AND the application is not shutting down. */
   isReadinessUp(): boolean {
-    return this.readinessStatus === 'up';
+    return this.readinessStatus === 'up' && !this.shuttingDown;
   }
 
-  /** `@nestjs/terminus` 用の Liveness インジケータ結果を生成する。 */
+  /** Returns whether Startup is currently `up`. */
+  isStartupUp(): boolean {
+    return this.startupStatus === 'up';
+  }
+
+  /** Builds a `@nestjs/terminus` Liveness indicator result. */
   checkLiveness(key = 'liveness'): HealthIndicatorResult {
     const indicator = this.healthIndicatorService.check(key);
     return this.livenessStatus === 'up'
@@ -94,11 +126,19 @@ export class HealthStateService {
       : indicator.down(this.livenessDetails);
   }
 
-  /** `@nestjs/terminus` 用の Readiness インジケータ結果を生成する。 */
+  /** Builds a `@nestjs/terminus` Readiness indicator result. */
   checkReadiness(key = 'readiness'): HealthIndicatorResult {
     const indicator = this.healthIndicatorService.check(key);
     return this.readinessStatus === 'up'
       ? indicator.up(this.readinessDetails)
       : indicator.down(this.readinessDetails);
+  }
+
+  /** Builds a `@nestjs/terminus` Startup indicator result. */
+  checkStartup(key = 'startup'): HealthIndicatorResult {
+    const indicator = this.healthIndicatorService.check(key);
+    return this.startupStatus === 'up'
+      ? indicator.up(this.startupDetails)
+      : indicator.down(this.startupDetails);
   }
 }
