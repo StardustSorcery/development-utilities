@@ -1,7 +1,4 @@
 import {Injectable} from '@nestjs/common';
-import {ResourceNotFoundError} from '@stardustsorcery/lib-common';
-import {TRPCError} from '@trpc/server';
-import {DuplicateTaskTitleError} from '../../../usecase/errors/duplicate-task-title.error.js';
 import {TaskUseCase} from '../../../usecase/task.usecase.js';
 import type {
   DeleteTaskResultDto,
@@ -15,86 +12,25 @@ export class TasksTrpcHandler implements TasksTrpcHandlers {
   constructor(private readonly taskUseCase: TaskUseCase) {}
 
   list({input}: Parameters<TasksTrpcHandlers['list']>[0]): TaskListDto {
-    return this.taskUseCase.list({
-      ...input,
-      limit: input.limit ?? 20,
-      offset: input.offset ?? 0,
-    });
+    return this.taskUseCase.list(input);
   }
 
   getById({input}: Parameters<TasksTrpcHandlers['getById']>[0]): TaskDto {
-    try {
-      return this.taskUseCase.findById(input.id);
-    } catch (error) {
-      if (error instanceof ResourceNotFoundError) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: error.message,
-          cause: error,
-        });
-      }
-      throw error;
-    }
+    return this.taskUseCase.findById(input.id);
   }
 
   create({input, ctx}: Parameters<TasksTrpcHandlers['create']>[0]): TaskDto {
-    try {
-      return this.taskUseCase.create(
-        {
-          ...input,
-          status: input.status ?? 'todo',
-        },
-        ctx.actorId,
-      );
-    } catch (error) {
-      if (error instanceof DuplicateTaskTitleError) {
-        throw new TRPCError({
-          code: 'CONFLICT',
-          message: error.message,
-          cause: error,
-        });
-      }
-      throw error;
-    }
+    return this.taskUseCase.create(input, ctx.actorId);
   }
 
   update({input, ctx}: Parameters<TasksTrpcHandlers['update']>[0]): TaskDto {
-    try {
-      return this.taskUseCase.update(input.id, input.patch, ctx.actorId);
-    } catch (error) {
-      if (error instanceof ResourceNotFoundError) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: error.message,
-          cause: error,
-        });
-      }
-      if (error instanceof DuplicateTaskTitleError) {
-        throw new TRPCError({
-          code: 'CONFLICT',
-          message: error.message,
-          cause: error,
-        });
-      }
-      throw error;
-    }
+    return this.taskUseCase.update(input.id, input.patch, ctx.actorId);
   }
 
   remove({
     input,
   }: Parameters<TasksTrpcHandlers['remove']>[0]): DeleteTaskResultDto {
-    try {
-      this.taskUseCase.remove(input.id);
-      return {deletedId: input.id};
-    } catch (error) {
-      if (error instanceof ResourceNotFoundError) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: error.message,
-          cause: error,
-        });
-      }
-      throw error;
-    }
+    this.taskUseCase.remove(input.id);
+    return {deletedId: input.id};
   }
 }

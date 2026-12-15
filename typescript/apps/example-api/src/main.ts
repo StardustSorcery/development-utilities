@@ -5,7 +5,6 @@ import {setupExampleApi} from './setup-app.js';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
-  app.enableShutdownHooks();
   setupExampleApi(app);
 
   const port = Number(process.env.PORT ?? 3000);

@@ -11,7 +11,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests",
+    "test": "vitest run",
     "clean": "rm -rf dist"
   },
   "dependencies": {
@@ -20,11 +20,11 @@
     "@nestjs/platform-express": "catalog:",
     "@nestjs/swagger": "catalog:",
     "@nestjs/terminus": "catalog:",
-    "@stardustsorcery/lib-common": "workspace:*",
-    "@stardustsorcery/lib-trpc": "workspace:*",
-    "@stardustsorcery/nestjs-lib-appcore": "workspace:*",
-    "@stardustsorcery/nestjs-lib-appcore-rest": "workspace:*",
-    "@stardustsorcery/nestjs-lib-appcore-trpc": "workspace:*",
+    "@stardustsorcery/lib-common": "workspace:^",
+    "@stardustsorcery/lib-trpc": "workspace:^",
+    "@stardustsorcery/nestjs-lib-appcore": "workspace:^",
+    "@stardustsorcery/nestjs-lib-appcore-rest": "workspace:^",
+    "@stardustsorcery/nestjs-lib-appcore-trpc": "workspace:^",
     "@trpc/server": "catalog:",
     "express": "catalog:",
     "reflect-metadata": "catalog:",
@@ -36,16 +36,16 @@
     "@nestjs/testing": "catalog:",
     "@stardustsorcery/eslint-config": "workspace:*",
     "@stardustsorcery/tsconfig": "workspace:*",
+    "@stardustsorcery/vitest-config": "workspace:*",
+    "@swc/core": "catalog:",
     "@trpc/client": "catalog:",
     "@types/express": "catalog:",
-    "@types/jest": "catalog:",
     "@types/node": "catalog:",
     "@types/supertest": "catalog:",
     "eslint": "catalog:",
-    "jest": "catalog:",
     "supertest": "catalog:",
-    "ts-jest": "catalog:",
     "tsx": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -1,9 +1,9 @@
 import {Injectable} from '@nestjs/common';
+import {RequestContextService} from '@stardustsorcery/nestjs-lib-appcore';
 import type {
   CreateExpressContextOptions,
   TrpcContextFactory,
 } from '@stardustsorcery/nestjs-lib-appcore-trpc';
-import {randomUUID} from 'node:crypto';
 import type {CallerRole} from '../schemas/task.schemas.js';
 
 export interface ExampleTrpcContext {
@@ -21,24 +21,14 @@ function readNormalizedHeader(
 }
 
 @Injectable()
-export class TrpcRequestIdGenerator {
-  nextId(): string {
-    return randomUUID();
-  }
-}
-
-@Injectable()
 export class ExampleTrpcContextFactory implements TrpcContextFactory<ExampleTrpcContext> {
-  constructor(private readonly requestIdGenerator: TrpcRequestIdGenerator) {}
+  constructor(private readonly requestContext: RequestContextService) {}
 
   createContext({req}: CreateExpressContextOptions): ExampleTrpcContext {
-    const requestId =
-      readNormalizedHeader(req.headers['x-request-id']) ??
-      this.requestIdGenerator.nextId();
     const actorId = readNormalizedHeader(req.headers['x-actor-id']);
 
     return {
-      requestId,
+      requestId: this.requestContext.getRequestId() ?? 'unknown',
       actorId,
       role: actorId !== undefined ? 'member' : 'anonymous',
     };

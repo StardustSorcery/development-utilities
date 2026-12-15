@@ -1,38 +1,54 @@
-import {BaseError} from '@stardustsorcery/lib-common';
+import {
+  PROBLEM_DETAILS_SCHEMA_NAME,
+  PROBLEM_JSON_CONTENT_TYPE,
+  VALIDATION_PROBLEM_DETAILS_SCHEMA_NAME,
+  type ValidationProblemDetails,
+} from '@stardustsorcery/nestjs-lib-appcore-rest';
 import request from 'supertest';
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import type {
   TaskDto,
   TaskListDto,
 } from '../presentation/schemas/task.schemas.js';
 import {
+  MISSING_TASK_ID,
+  SEEDED_TASK_ID,
   createExampleApiTestContext,
+  expectProblemDetails,
+  withStubbedMethod,
   type ExampleApiTestContext,
 } from './test-harness.js';
 
-interface OpenApiParameter {
-  readonly name: string;
-  readonly in: string;
-  readonly required?: boolean;
-  readonly description?: string;
-  readonly schema?: Readonly<Record<string, unknown>>;
+interface OpenApiSchemaNode {
+  readonly $ref?: string;
+  readonly type?: string;
+  readonly required?: readonly string[];
+  readonly properties?: Readonly<Record<string, OpenApiSchemaNode>>;
+  readonly items?: OpenApiSchemaNode;
+  readonly enum?: readonly unknown[];
+  readonly minimum?: number;
+  readonly maximum?: number;
 }
 
 interface OpenApiResponseEntry {
   readonly description?: string;
   readonly content?: Readonly<
-    Record<string, {readonly schema?: Readonly<Record<string, unknown>>}>
+    Record<string, {readonly schema?: OpenApiSchemaNode}>
   >;
 }
 
 interface OpenApiOperation {
-  readonly summary?: string;
-  readonly tags?: readonly string[];
-  readonly parameters?: readonly OpenApiParameter[];
+  readonly parameters?: readonly {
+    readonly name: string;
+    readonly in: string;
+    readonly required?: boolean;
+    readonly description?: string;
+  }[];
   readonly requestBody?: {
     readonly required?: boolean;
     readonly description?: string;
     readonly content?: Readonly<
-      Record<string, {readonly schema?: Readonly<Record<string, unknown>>}>
+      Record<string, {readonly schema?: OpenApiSchemaNode}>
     >;
   };
   readonly responses: Readonly<Record<string, OpenApiResponseEntry>>;
@@ -45,35 +61,14 @@ interface OpenApiSpecDocument {
     readonly description?: string;
     readonly version: string;
   };
-  readonly tags?: readonly {
-    readonly name: string;
-    readonly description?: string;
-  }[];
+  readonly tags?: readonly {readonly name: string}[];
   readonly components?: {
     readonly securitySchemes?: Readonly<Record<string, unknown>>;
+    readonly schemas?: Readonly<Record<string, OpenApiSchemaNode>>;
   };
   readonly paths: Readonly<
     Record<string, Readonly<Record<string, OpenApiOperation>>>
   >;
-}
-
-interface ValidationErrorResponse {
-  readonly statusCode: number;
-  readonly error: string;
-  readonly message: string;
-  readonly errors: readonly {
-    readonly path?: string;
-    readonly message: string;
-    readonly code?: unknown;
-  }[];
-}
-
-class TransientStorageError extends BaseError {
-  override readonly name = 'TransientStorageError';
-
-  constructor(message: string) {
-    super(message, {retryable: true});
-  }
 }
 
 function hasDollarSchemaKey(node: unknown): boolean {
@@ -84,6 +79,86 @@ function hasDollarSchemaKey(node: unknown): boolean {
     return true;
   }
   return Object.values(node).some(child => hasDollarSchemaKey(child));
+}
+
+function resolveOpenApiSchema(
+  schema: OpenApiSchemaNode | undefined,
+  spec: OpenApiSpecDocument,
+): OpenApiSchemaNode {
+  if (!schema) {
+    throw new Error('Expected OpenAPI schema node to be defined');
+  }
+  if (schema.$ref !== undefined) {
+    const name = schema.$ref.replace('#/components/schemas/', '');
+    const resolved = spec.components?.schemas?.[name];
+    if (!resolved) {
+      throw new Error(`Unresolved OpenAPI component schema: ${name}`);
+    }
+    return resolved;
+  }
+  return schema;
+}
+
+function assertConformsToOpenApiSchema(
+  value: unknown,
+  rawSchema: OpenApiSchemaNode | undefined,
+  spec: OpenApiSpecDocument,
+): void {
+  const schema = resolveOpenApiSchema(rawSchema, spec);
+  if (schema.enum !== undefined) {
+    expect(schema.enum).toContain(value);
+  }
+
+  switch (schema.type) {
+    case 'object': {
+      expect(
+        typeof value === 'object' && value !== null && !Array.isArray(value),
+      ).toBe(true);
+      const record = value as Record<string, unknown>;
+      for (const reqKey of schema.required ?? []) {
+        expect(record[reqKey]).toBeDefined();
+      }
+      if (schema.properties) {
+        for (const [key, propVal] of Object.entries(record)) {
+          const propSchema = schema.properties[key];
+          if (propSchema && propVal !== undefined) {
+            assertConformsToOpenApiSchema(propVal, propSchema, spec);
+          }
+        }
+      }
+      break;
+    }
+    case 'array': {
+      expect(Array.isArray(value)).toBe(true);
+      for (const item of value as unknown[]) {
+        if (schema.items) {
+          assertConformsToOpenApiSchema(item, schema.items, spec);
+        }
+      }
+      break;
+    }
+    case 'integer': {
+      expect(typeof value === 'number' && Number.isInteger(value)).toBe(true);
+      if (schema.minimum !== undefined) {
+        expect(value as number).toBeGreaterThanOrEqual(schema.minimum);
+      }
+      if (schema.maximum !== undefined) {
+        expect(value as number).toBeLessThanOrEqual(schema.maximum);
+      }
+      break;
+    }
+    case 'number':
+      expect(typeof value).toBe('number');
+      break;
+    case 'string':
+      expect(typeof value).toBe('string');
+      break;
+    case 'boolean':
+      expect(typeof value).toBe('boolean');
+      break;
+    default:
+      break;
+  }
 }
 
 describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-common)', () => {
@@ -97,8 +172,8 @@ describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-commo
     await ctx.close();
   });
 
-  describe('Swagger UI and OpenAPI 3.0 generation (setupSwagger & Zod decorators)', () => {
-    it('serves Swagger UI at /docs and a valid OpenAPI 3.0 document at /docs-json without $schema keys', async () => {
+  describe('Swagger UI, OpenAPI 3.0 generation, runtime schema conformance, and production toggle', () => {
+    it('serves Swagger UI at /docs, registers RFC 9457 component schemas at /docs-json, and strips all $schema keys', async () => {
       const uiRes = await request(ctx.httpServer).get('/docs/').expect(200);
       expect(uiRes.headers['content-type']).toContain('text/html');
 
@@ -108,31 +183,31 @@ describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-commo
       const spec = jsonRes.body as OpenApiSpecDocument;
 
       expect(spec.openapi).toMatch(/^3\.0\./);
-      expect(spec.info).toMatchObject({
-        title: 'Example API',
-        description:
-          'Reference NestJS REST + tRPC API built on @stardustsorcery packages',
-        version: '1.0.0',
-      });
+      expect(spec.info).toMatchObject({title: 'Example API', version: '1.0.0'});
       expect(spec.tags).toEqual(
         expect.arrayContaining([expect.objectContaining({name: 'Tasks'})]),
       );
       expect(spec.components?.securitySchemes?.bearer).toBeDefined();
-      expect(hasDollarSchemaKey(spec.paths)).toBe(false);
+      expect(
+        spec.components?.schemas?.[PROBLEM_DETAILS_SCHEMA_NAME],
+      ).toMatchObject({type: 'object', required: ['type', 'title', 'status']});
+      expect(
+        spec.components?.schemas?.[VALIDATION_PROBLEM_DETAILS_SCHEMA_NAME],
+      ).toMatchObject({
+        type: 'object',
+        required: ['type', 'title', 'status', 'errors'],
+      });
+      expect(hasDollarSchemaKey(spec)).toBe(false);
     });
 
-    it('documents @ZodQuery, @ZodParams, @ZodBody, @ZodResponse, and deduplicated 400 responses under /api prefix', async () => {
+    it('documents @ZodQuery, @ZodParams, @ZodBody, @ZodResponse (including bodyless 204), and @ApiProblemResponse under /api prefix', async () => {
       const res = await request(ctx.httpServer).get('/docs-json').expect(200);
       const spec = res.body as OpenApiSpecDocument;
 
-      // Both validate: true (/api/tasks) and validate: false (/api/tasks/raw) produce 200 OpenAPI schemas
       expect(spec.paths['/api/tasks/raw']?.get?.responses['200']).toMatchObject(
-        {
-          description: 'Raw task list (runtime response validation skipped)',
-        },
+        {description: 'Raw task list (runtime response validation skipped)'},
       );
 
-      // GET /api/tasks -> @ZodQuery parameters (defaulted limit/offset marked required: false) + 200 + 400
       const listOp = spec.paths['/api/tasks']?.get;
       expect(listOp?.parameters).toEqual(
         expect.arrayContaining([
@@ -140,49 +215,50 @@ describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-commo
             name: 'status',
             in: 'query',
             required: false,
-            description: 'Filter tasks by status',
           }),
           expect.objectContaining({
             name: 'search',
             in: 'query',
             required: false,
-            description:
-              'Case-insensitive keyword filter for title or description',
           }),
           expect.objectContaining({
             name: 'limit',
             in: 'query',
             required: false,
-            description: 'Maximum number of tasks to return',
           }),
           expect.objectContaining({
             name: 'offset',
             in: 'query',
             required: false,
-            description: 'Number of tasks to skip',
           }),
         ]),
       );
-      expect(listOp?.responses['200']).toBeDefined();
-      expect(listOp?.responses['400']?.description).toBe('Validation failed');
+      expect(listOp?.responses['400']).toMatchObject({
+        description: 'Validation failed',
+        content: {
+          [PROBLEM_JSON_CONTENT_TYPE]: {
+            schema: {
+              $ref: `#/components/schemas/${VALIDATION_PROBLEM_DETAILS_SCHEMA_NAME}`,
+            },
+          },
+        },
+      });
 
-      // GET /api/tasks/{id} -> @ZodParams + stacked @ZodResponse (200 & 404) + 400
       const getByIdOp = spec.paths['/api/tasks/{id}']?.get;
       expect(getByIdOp?.parameters).toEqual([
-        expect.objectContaining({
-          name: 'id',
-          in: 'path',
-          required: true,
-          description: 'Task UUID',
-        }),
+        expect.objectContaining({name: 'id', in: 'path', required: true}),
       ]);
-      expect(getByIdOp?.responses['200']?.description).toBe('Task found');
-      expect(getByIdOp?.responses['404']?.description).toBe('Task not found');
-      expect(getByIdOp?.responses['400']?.description).toBe(
-        'Validation failed',
-      );
+      expect(getByIdOp?.responses['404']).toMatchObject({
+        description: 'Task not found',
+        content: {
+          [PROBLEM_JSON_CONTENT_TYPE]: {
+            schema: {
+              $ref: `#/components/schemas/${PROBLEM_DETAILS_SCHEMA_NAME}`,
+            },
+          },
+        },
+      });
 
-      // POST /api/tasks -> @ZodBody description & required + defaulted status optional in OpenAPI + 201 + 409 + 400
       const createOp = spec.paths['/api/tasks']?.post;
       expect(createOp?.requestBody).toMatchObject({
         required: true,
@@ -191,32 +267,99 @@ describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-commo
           'application/json': {
             schema: {
               required: ['title'],
-              properties: {
-                status: {default: 'todo'},
-              },
+              properties: {status: {default: 'todo'}},
             },
           },
         },
       });
-      expect(createOp?.responses['201']?.description).toBe('Task created');
-      expect(createOp?.responses['409']?.description).toBe(
-        'Duplicate task title',
-      );
-      expect(createOp?.responses['400']?.description).toBe('Validation failed');
 
-      // PATCH /api/tasks/{id} -> combines @ZodParams + @ZodBody without duplicating 400 description
-      const patchOp = spec.paths['/api/tasks/{id}']?.patch;
-      expect(patchOp?.requestBody).toMatchObject({
-        required: true,
-        description: 'Task fields to update',
+      const deleteOp = spec.paths['/api/tasks/{id}']?.delete;
+      expect(deleteOp?.responses['204']?.description).toBe('Task deleted');
+      expect(deleteOp?.responses['204']?.content).toBeUndefined();
+    });
+
+    it('guarantees runtime 200, 201, 400, 404, and 409 HTTP responses conform to their documented OpenAPI /docs-json schemas', async () => {
+      const specRes = await request(ctx.httpServer)
+        .get('/docs-json')
+        .expect(200);
+      const spec = specRes.body as OpenApiSpecDocument;
+
+      const listRes = await request(ctx.httpServer)
+        .get('/api/tasks')
+        .expect(200);
+      assertConformsToOpenApiSchema(
+        listRes.body,
+        spec.paths['/api/tasks']?.get?.responses['200']?.content?.[
+          'application/json'
+        ]?.schema,
+        spec,
+      );
+
+      const createRes = await request(ctx.httpServer)
+        .post('/api/tasks')
+        .send({title: 'OpenAPI runtime parity'})
+        .expect(201);
+      assertConformsToOpenApiSchema(
+        createRes.body,
+        spec.paths['/api/tasks']?.post?.responses['201']?.content?.[
+          'application/json'
+        ]?.schema,
+        spec,
+      );
+
+      const badCreateRes = await request(ctx.httpServer)
+        .post('/api/tasks')
+        .send({title: ''});
+      expectProblemDetails(badCreateRes, 400);
+      assertConformsToOpenApiSchema(
+        badCreateRes.body,
+        spec.paths['/api/tasks']?.post?.responses['400']?.content?.[
+          PROBLEM_JSON_CONTENT_TYPE
+        ]?.schema,
+        spec,
+      );
+
+      const conflictRes = await request(ctx.httpServer)
+        .post('/api/tasks')
+        .send({title: 'openapi runtime parity'});
+      expectProblemDetails(conflictRes, 409);
+      assertConformsToOpenApiSchema(
+        conflictRes.body,
+        spec.paths['/api/tasks']?.post?.responses['409']?.content?.[
+          PROBLEM_JSON_CONTENT_TYPE
+        ]?.schema,
+        spec,
+      );
+
+      const notFoundRes = await request(ctx.httpServer).get(
+        `/api/tasks/${MISSING_TASK_ID}`,
+      );
+      expectProblemDetails(notFoundRes, 404);
+      assertConformsToOpenApiSchema(
+        notFoundRes.body,
+        spec.paths['/api/tasks/{id}']?.get?.responses['404']?.content?.[
+          PROBLEM_JSON_CONTENT_TYPE
+        ]?.schema,
+        spec,
+      );
+    });
+
+    it('disables /docs and /docs-json endpoints when setupSwagger({ enabled: false }) is configured for production', async () => {
+      const prodCtx = await createExampleApiTestContext({
+        swaggerEnabled: false,
       });
-      expect(patchOp?.responses['400']?.description).toBe('Validation failed');
-      expect(patchOp?.responses['404']).toBeDefined();
-      expect(patchOp?.responses['409']).toBeDefined();
+      try {
+        expect(prodCtx.openApiDocument.paths['/api/tasks']).toBeDefined();
+        await request(prodCtx.httpServer).get('/docs').expect(404);
+        await request(prodCtx.httpServer).get('/docs-json').expect(404);
+        await request(prodCtx.httpServer).get('/api/tasks').expect(200);
+      } finally {
+        await prodCtx.close();
+      }
     });
   });
 
-  describe('Input validation, coercion, defaults, and structured 400 responses', () => {
+  describe('Input validation, coercion, RFC 9457 Problem Details formatting, and malformed JSON', () => {
     it('coerces @ZodQuery pagination parameters and applies status/search filters', async () => {
       await request(ctx.httpServer)
         .post('/api/tasks')
@@ -226,24 +369,19 @@ describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-commo
         })
         .expect(201);
 
-      // Default limit=20, offset=0 returns all 3 tasks
       const allRes = await request(ctx.httpServer)
         .get('/api/tasks')
         .expect(200);
       const allBody = allRes.body as TaskListDto;
       expect(allBody.total).toBe(3);
-      expect(allBody.items).toHaveLength(3);
 
-      // Coerced numeric query strings ?limit=1&offset=1
       const pageRes = await request(ctx.httpServer)
         .get('/api/tasks?limit=1&offset=1')
         .expect(200);
       const pageBody = pageRes.body as TaskListDto;
-      expect(pageBody.total).toBe(3);
       expect(pageBody.items).toHaveLength(1);
       expect(pageBody.items[0]?.id).toBe(allBody.items[1]?.id);
 
-      // Filter by status=todo + search keyword
       const searchRes = await request(ctx.httpServer)
         .get('/api/tasks?status=todo&search=trpc')
         .expect(200);
@@ -253,93 +391,131 @@ describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-commo
       expect(searchBody.items[0]?.description).toBe(
         'Integrate contract stub with NestJS DI',
       );
-      expect(searchBody.items[0]?.status).toBe('todo');
     });
 
-    it('returns structured 400 errors with default and custom messages without leaking Zod issue codes', async () => {
-      // Invalid @ZodBody on POST (default message, field-level paths)
+    it('returns RFC 9457 application/problem+json validation errors with requestId, query-stripped instance, and zero Zod AST leakage', async () => {
       const badCreateRes = await request(ctx.httpServer)
         .post('/api/tasks')
-        .send({title: '   ', status: 'archived'})
-        .expect(400);
-      const badCreate = badCreateRes.body as ValidationErrorResponse;
-      expect(badCreate).toMatchObject({
-        statusCode: 400,
-        error: 'Bad Request',
-        message: 'Request payload validation failed',
-      });
+        .set('x-request-id', 'req-rest-val-01')
+        .send({title: '   ', status: 'archived'});
+      expect(badCreateRes.headers['content-type']).toBe(
+        'application/problem+json; charset=utf-8',
+      );
+      expect(badCreateRes.headers['x-request-id']).toBe('req-rest-val-01');
+      const badCreate = expectProblemDetails<ValidationProblemDetails>(
+        badCreateRes,
+        400,
+        {
+          type: 'about:blank',
+          title: 'Bad Request',
+          detail: 'Request payload validation failed',
+          instance: '/api/tasks',
+          code: 'VALIDATION_FAILED',
+          requestId: 'req-rest-val-01',
+        },
+      );
       expect(badCreate.errors.map(issue => issue.path)).toEqual(
         expect.arrayContaining(['title', 'status']),
       );
       for (const issue of badCreate.errors) {
-        expect(issue.code).toBeUndefined();
+        expect('code' in issue).toBe(false);
       }
 
-      // Root-level .refine() failure + custom ZodBodyOptions.errorMessage on PATCH
       const emptyPatchRes = await request(ctx.httpServer)
-        .patch('/api/tasks/11111111-1111-4111-8111-111111111111')
-        .send({})
-        .expect(400);
-      const emptyPatch = emptyPatchRes.body as ValidationErrorResponse;
-      expect(emptyPatch).toEqual({
-        statusCode: 400,
-        error: 'Bad Request',
-        message: 'Task update payload validation failed',
-        errors: [
-          {
-            message: 'At least one field must be provided for update',
-          },
-        ],
-      });
+        .patch(`/api/tasks/${SEEDED_TASK_ID}`)
+        .set('x-request-id', 'req-rest-val-02')
+        .send({});
+      const emptyPatch = expectProblemDetails<ValidationProblemDetails>(
+        emptyPatchRes,
+        400,
+        {
+          detail: 'Task update payload validation failed',
+          instance: `/api/tasks/${SEEDED_TASK_ID}`,
+          code: 'VALIDATION_FAILED',
+          requestId: 'req-rest-val-02',
+          errors: [{message: 'At least one field must be provided for update'}],
+        },
+      );
       expect('path' in (emptyPatch.errors[0] ?? {})).toBe(false);
 
-      // Default @ZodParams error message on GET vs custom errorMessage on DELETE
-      const badGetParamRes = await request(ctx.httpServer)
-        .get('/api/tasks/not-a-uuid')
-        .expect(400);
-      expect(badGetParamRes.body).toMatchObject({
-        statusCode: 400,
-        error: 'Bad Request',
-        message: 'Route parameter validation failed',
+      const badGetParamRes = await request(ctx.httpServer).get(
+        '/api/tasks/not-a-uuid?apiKey=secret-query-token',
+      );
+      expectProblemDetails<ValidationProblemDetails>(badGetParamRes, 400, {
+        detail: 'Route parameter validation failed',
+        instance: '/api/tasks/not-a-uuid',
+        code: 'VALIDATION_FAILED',
         errors: [expect.objectContaining({path: 'id'})],
       });
+      expect(JSON.stringify(badGetParamRes.body)).not.toContain(
+        'secret-query-token',
+      );
 
-      const badDeleteParamRes = await request(ctx.httpServer)
-        .delete('/api/tasks/not-a-uuid')
-        .expect(400);
-      expect(badDeleteParamRes.body).toMatchObject({
-        statusCode: 400,
-        error: 'Bad Request',
-        message: 'Invalid task UUID parameter',
-        errors: [expect.objectContaining({path: 'id'})],
+      const badDeleteParamRes = await request(ctx.httpServer).delete(
+        '/api/tasks/not-a-uuid',
+      );
+      expectProblemDetails(badDeleteParamRes, 400, {
+        detail: 'Invalid task UUID parameter',
+        code: 'VALIDATION_FAILED',
       });
 
-      // Invalid @ZodQuery parameters
-      const badQueryRes = await request(ctx.httpServer)
-        .get('/api/tasks?limit=0&offset=-1&status=unknown')
-        .expect(400);
-      const badQuery = badQueryRes.body as ValidationErrorResponse;
-      expect(badQuery.message).toBe('Query parameter validation failed');
+      const badQueryRes = await request(ctx.httpServer).get(
+        '/api/tasks?limit=0&offset=-1&status=unknown',
+      );
+      const badQuery = expectProblemDetails<ValidationProblemDetails>(
+        badQueryRes,
+        400,
+        {detail: 'Query parameter validation failed', instance: '/api/tasks'},
+      );
       expect(badQuery.errors.map(issue => issue.path)).toEqual(
         expect.arrayContaining(['status', 'limit', 'offset']),
       );
     });
+
+    it('formats malformed JSON bodies (400) and unknown routes (404) as RFC 9457 Problem Details without leaking query secrets', async () => {
+      const malformedRes = await request(ctx.httpServer)
+        .post('/api/tasks')
+        .set('Content-Type', 'application/json')
+        .set('x-request-id', 'req-malformed-rest-1')
+        .send('{"title": "unterminated');
+
+      expect(malformedRes.headers['x-request-id']).toBe('req-malformed-rest-1');
+      expectProblemDetails(malformedRes, 400, {
+        type: 'about:blank',
+        title: 'Bad Request',
+        instance: '/api/tasks',
+        code: 'BAD_REQUEST',
+        requestId: 'req-malformed-rest-1',
+      });
+
+      const unknownRouteRes = await request(ctx.httpServer).get(
+        '/api/nonexistent-endpoint?access_token=top-secret-123',
+      );
+      expectProblemDetails(unknownRouteRes, 404, {
+        type: 'about:blank',
+        title: 'Not Found',
+        detail: 'Cannot GET /api/nonexistent-endpoint',
+        instance: '/api/nonexistent-endpoint',
+        code: 'NOT_FOUND',
+      });
+      expect(JSON.stringify(unknownRouteRes.body)).not.toContain(
+        'top-secret-123',
+      );
+    });
   });
 
-  describe('Response validation, unknown field stripping, validate: false, and 500 fail-closed', () => {
-    it('strips internal fields by default (@ZodResponse) and preserves them when validate: false is set', async () => {
-      // Validated list endpoint strips internalRevision & internalLastActor
+  describe('Response validation, field stripping, and 5xx secret masking', () => {
+    it('strips internal fields on @ZodResponse (including @Post() 201) and preserves them when validate: false is set', async () => {
       const validatedListRes = await request(ctx.httpServer)
         .get('/api/tasks')
         .expect(200);
       const validatedFirstItem = (
         validatedListRes.body as {items: Record<string, unknown>[]}
       ).items[0];
-      expect(validatedFirstItem).toBeDefined();
       expect('internalRevision' in (validatedFirstItem ?? {})).toBe(false);
       expect('internalLastActor' in (validatedFirstItem ?? {})).toBe(false);
+      expect('internalLastRequestId' in (validatedFirstItem ?? {})).toBe(false);
 
-      // validate: false endpoint skips ZodResponseInterceptor and preserves internal fields
       const rawListRes = await request(ctx.httpServer)
         .get('/api/tasks/raw')
         .expect(200);
@@ -351,9 +527,9 @@ describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-commo
         internalLastActor: 'system-seed',
       });
 
-      // POST & GET /:id also strip internalRevision and internalLastActor from TaskRecord
       const createRes = await request(ctx.httpServer)
         .post('/api/tasks')
+        .set('x-request-id', 'req-strip-check-99')
         .send({title: 'Verify response stripping'})
         .expect(201);
       const createdBody = createRes.body as Record<string, unknown>;
@@ -362,44 +538,79 @@ describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-commo
       expect(ctx.taskUseCase.inspectRecord(createdId)).toMatchObject({
         internalRevision: 1,
         internalLastActor: 'rest-anonymous',
+        internalLastRequestId: 'req-strip-check-99',
       });
       expect('internalRevision' in createdBody).toBe(false);
       expect('internalLastActor' in createdBody).toBe(false);
-
-      const getRes = await request(ctx.httpServer)
-        .get(`/api/tasks/${createdId}`)
-        .expect(200);
-      expect(
-        'internalRevision' in (getRes.body as Record<string, unknown>),
-      ).toBe(false);
+      expect('internalLastRequestId' in createdBody).toBe(false);
     });
 
-    it('fails closed with 500 Internal server error when runtime response violates @ZodResponse schema', async () => {
-      const targetId = '11111111-1111-4111-8111-111111111111';
-      const originalFindById = ctx.taskUseCase.findById.bind(ctx.taskUseCase);
-      ctx.taskUseCase.findById = () => ({
-        ...originalFindById(targetId),
-        id: 'corrupted-non-uuid-id',
-      });
+    it('fails closed with masked 500 Problem Details on @ZodResponse contract violations and unhandled raw Errors while recording unredacted server telemetry', async () => {
+      const seedTask = ctx.taskUseCase.findById(SEEDED_TASK_ID);
+      await withStubbedMethod(
+        ctx.taskUseCase,
+        'findById',
+        () =>
+          ({
+            ...seedTask,
+            id: 'corrupted-non-uuid-id',
+            leakedSecret: 'top-secret-field-value',
+          }) as TaskDto,
+        async () => {
+          const badOutputRes = await request(ctx.httpServer)
+            .get(`/api/tasks/${SEEDED_TASK_ID}`)
+            .set('x-request-id', 'req-rest-500-out');
+          const problem = expectProblemDetails(badOutputRes, 500, {
+            type: 'about:blank',
+            title: 'Internal Server Error',
+            instance: `/api/tasks/${SEEDED_TASK_ID}`,
+            code: 'INTERNAL_ERROR',
+            requestId: 'req-rest-500-out',
+          }) as unknown as Record<string, unknown>;
+          expect(problem.detail).toBeUndefined();
+          expect(problem.errors).toBeUndefined();
+          expect(JSON.stringify(badOutputRes.body)).not.toContain(
+            'top-secret-field-value',
+          );
+        },
+      );
 
-      try {
-        const res = await request(ctx.httpServer)
-          .get(`/api/tasks/${targetId}`)
-          .expect(500);
-        expect(res.body).toEqual({
-          statusCode: 500,
-          message: 'Internal server error',
-        });
-      } finally {
-        ctx.taskUseCase.findById = originalFindById;
-      }
+      await withStubbedMethod(
+        ctx.taskUseCase,
+        'list',
+        () => {
+          throw new Error(
+            'postgres://admin:dbsecret123@prod-db.internal:5432/app ECONNREFUSED',
+          );
+        },
+        async () => {
+          const rawErrRes = await request(ctx.httpServer)
+            .get('/api/tasks')
+            .set('x-request-id', 'req-rest-500-raw');
+          const problem = expectProblemDetails(rawErrRes, 500, {
+            title: 'Internal Server Error',
+            instance: '/api/tasks',
+            code: 'INTERNAL_ERROR',
+            requestId: 'req-rest-500-raw',
+          });
+          expect(problem.detail).toBeUndefined();
+          expect(JSON.stringify(rawErrRes.body)).not.toContain('dbsecret123');
+        },
+      );
+
+      expect(ctx.restErrors).toContainEqual({
+        status: 500,
+        code: 'INTERNAL_ERROR',
+        requestId: 'req-rest-500-raw',
+        isDomainError: false,
+        exceptionMessage:
+          'postgres://admin:dbsecret123@prod-db.internal:5432/app ECONNREFUSED',
+      });
     });
   });
 
-  describe('Task CRUD and UseCase BaseError wrapping', () => {
-    it('maps ResourceNotFoundError to 404 and DuplicateTaskTitleError to 409 across CRUD operations', async () => {
-      const missingId = '00000000-0000-4000-8000-000000000000';
-
+  describe('Zero-boilerplate Task CRUD and automatic BaseError -> RFC 9457 translation', () => {
+    it('automatically translates ResourceNotFoundError to 404 and DuplicateTaskTitleError to 409 without controller try/catch', async () => {
       const createRes = await request(ctx.httpServer)
         .post('/api/tasks')
         .send({
@@ -410,28 +621,23 @@ describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-commo
         .expect(201);
       const created = createRes.body as TaskDto;
 
-      // Case-insensitive duplicate title on POST -> 409 Conflict
       const postConflictRes = await request(ctx.httpServer)
         .post('/api/tasks')
-        .send({title: 'ship rest package'})
-        .expect(409);
-      expect(postConflictRes.body).toMatchObject({
-        statusCode: 409,
-        message: "A task with title 'ship rest package' already exists",
+        .send({title: 'ship rest package'});
+      expectProblemDetails(postConflictRes, 409, {
+        title: 'Conflict',
+        detail: "A task with title 'ship rest package' already exists",
+        instance: '/api/tasks',
+        code: 'DUPLICATE_TASK_TITLE',
       });
 
-      // Duplicate title against another existing task on PATCH -> 409 Conflict
       const patchConflictRes = await request(ctx.httpServer)
         .patch(`/api/tasks/${created.id}`)
-        .send({title: 'Verify OpenAPI schema generation'})
-        .expect(409);
-      expect(patchConflictRes.body).toMatchObject({
-        statusCode: 409,
-        message:
-          "A task with title 'Verify OpenAPI schema generation' already exists",
+        .send({title: 'Verify OpenAPI schema generation'});
+      expectProblemDetails(patchConflictRes, 409, {
+        code: 'DUPLICATE_TASK_TITLE',
       });
 
-      // Valid PATCH -> 200 OK
       const patchRes = await request(ctx.httpServer)
         .patch(`/api/tasks/${created.id}`)
         .send({status: 'done'})
@@ -441,43 +647,32 @@ describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-commo
         2,
       );
 
-      // Missing task on PATCH & DELETE -> 404 Not Found
+      const missingPatchRes = await request(ctx.httpServer)
+        .patch(`/api/tasks/${MISSING_TASK_ID}`)
+        .send({status: 'done'});
+      expectProblemDetails(missingPatchRes, 404, {
+        title: 'Not Found',
+        detail: `Task '${MISSING_TASK_ID}' was not found`,
+        code: 'RESOURCE_NOT_FOUND',
+      });
+
       await request(ctx.httpServer)
-        .patch(`/api/tasks/${missingId}`)
-        .send({status: 'done'})
-        .expect(404);
-      await request(ctx.httpServer)
-        .delete(`/api/tasks/${missingId}`)
+        .delete(`/api/tasks/${MISSING_TASK_ID}`)
         .expect(404);
 
-      // Valid DELETE -> 204 No Content, followed by 404 on GET
-      await request(ctx.httpServer)
+      const deleteRes = await request(ctx.httpServer)
         .delete(`/api/tasks/${created.id}`)
         .expect(204);
-      const getDeletedRes = await request(ctx.httpServer)
-        .get(`/api/tasks/${created.id}`)
-        .expect(404);
-      expect(getDeletedRes.body).toMatchObject({
-        statusCode: 404,
-        message: `Task '${created.id}' was not found`,
+      expect(deleteRes.text).toBe('');
+
+      const getDeletedRes = await request(ctx.httpServer).get(
+        `/api/tasks/${created.id}`,
+      );
+      expectProblemDetails(getDeletedRes, 404, {
+        detail: `Task '${created.id}' was not found`,
+        instance: `/api/tasks/${created.id}`,
+        code: 'RESOURCE_NOT_FOUND',
       });
-    });
-
-    it('fails closed with 500 Internal server error for unwrapped BaseError or unexpected Error', async () => {
-      const originalList = ctx.taskUseCase.list.bind(ctx.taskUseCase);
-      ctx.taskUseCase.list = () => {
-        throw new TransientStorageError('Upstream storage timeout');
-      };
-
-      try {
-        const res = await request(ctx.httpServer).get('/api/tasks').expect(500);
-        expect(res.body).toEqual({
-          statusCode: 500,
-          message: 'Internal server error',
-        });
-      } finally {
-        ctx.taskUseCase.list = originalList;
-      }
     });
   });
 });

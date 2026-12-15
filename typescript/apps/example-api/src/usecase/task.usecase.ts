@@ -1,5 +1,6 @@
-import {Injectable} from '@nestjs/common';
+import {Injectable, Optional} from '@nestjs/common';
 import {ResourceNotFoundError} from '@stardustsorcery/lib-common';
+import {RequestContextService} from '@stardustsorcery/nestjs-lib-appcore';
 import {randomUUID} from 'node:crypto';
 import {DuplicateTaskTitleError} from './errors/duplicate-task-title.error.js';
 
@@ -17,6 +18,7 @@ export interface TaskEntity {
 export interface TaskRecord extends TaskEntity {
   readonly internalRevision: number;
   readonly internalLastActor: string;
+  readonly internalLastRequestId?: string | undefined;
 }
 
 export interface TaskListResult {
@@ -48,7 +50,10 @@ export class TaskUseCase {
   private readonly tasks = new Map<string, TaskRecord>();
   private storageHealthy = true;
 
-  constructor() {
+  constructor(
+    @Optional()
+    private readonly requestContext?: RequestContextService,
+  ) {
     this.seedInitialTasks();
   }
 
@@ -93,7 +98,7 @@ export class TaskUseCase {
   findById(id: string): TaskEntity {
     const task = this.tasks.get(id);
     if (!task) {
-      throw new ResourceNotFoundError(`Task '${id}' was not found`);
+      throw new ResourceNotFoundError('Task', id);
     }
     return task;
   }
@@ -107,6 +112,7 @@ export class TaskUseCase {
     }
 
     const now = new Date().toISOString();
+    const activeRequestId = this.requestContext?.getRequestId();
     const record: TaskRecord = {
       id: randomUUID(),
       title: params.title,
@@ -118,6 +124,9 @@ export class TaskUseCase {
       updatedAt: now,
       internalRevision: 1,
       internalLastActor: actorId,
+      ...(activeRequestId !== undefined
+        ? {internalLastRequestId: activeRequestId}
+        : {}),
     };
 
     this.tasks.set(record.id, record);
@@ -131,7 +140,7 @@ export class TaskUseCase {
   ): TaskEntity {
     const existing = this.tasks.get(id);
     if (!existing) {
-      throw new ResourceNotFoundError(`Task '${id}' was not found`);
+      throw new ResourceNotFoundError('Task', id);
     }
 
     if (params.title !== undefined) {
@@ -144,6 +153,7 @@ export class TaskUseCase {
       }
     }
 
+    const activeRequestId = this.requestContext?.getRequestId();
     const updated: TaskRecord = {
       ...existing,
       ...(params.title !== undefined ? {title: params.title} : {}),
@@ -154,6 +164,9 @@ export class TaskUseCase {
       updatedAt: new Date().toISOString(),
       internalRevision: existing.internalRevision + 1,
       internalLastActor: actorId,
+      ...(activeRequestId !== undefined
+        ? {internalLastRequestId: activeRequestId}
+        : {}),
     };
 
     this.tasks.set(id, updated);
@@ -176,7 +189,7 @@ export class TaskUseCase {
         id: '11111111-1111-4111-8111-111111111111',
         title: 'Separate UseCase and Presentation errors',
         description:
-          'Wrap lower-layer semantic errors into REST and tRPC exceptions',
+          'Translate semantic UseCase errors automatically into REST Problem Details and tRPC errors',
         status: 'in_progress',
         createdAt: now,
         updatedAt: now,

@@ -14,11 +14,13 @@ interface InternalPingSnapshot extends TrpcPingOutputDto {
 export class MetaTrpcHandler implements MetaTrpcHandlers {
   private readonly internalTag = 'internal-only';
 
-  readonly ping: PingProcedureHandler = (): InternalPingSnapshot => ({
-    ok: true,
-    timestamp: new Date().toISOString(),
-    internalRuntimeTag: this.internalTag,
-  });
+  ping(_opts: Parameters<PingProcedureHandler>[0]): InternalPingSnapshot {
+    return {
+      ok: true,
+      timestamp: new Date().toISOString(),
+      internalRuntimeTag: this.internalTag,
+    };
+  }
 
   whoami({ctx}: {ctx: ExampleTrpcContext}): TrpcWhoamiDto {
     return {

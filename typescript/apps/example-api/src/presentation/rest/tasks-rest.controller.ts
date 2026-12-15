@@ -1,28 +1,15 @@
+import {Controller, Delete, Get, HttpStatus, Patch, Post} from '@nestjs/common';
+import {ApiOperation, ApiTags} from '@nestjs/swagger';
 import {
-  ConflictException,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  HttpStatus,
-  NotFoundException,
-  Patch,
-  Post,
-} from '@nestjs/common';
-import {ApiOperation, ApiResponse, ApiTags} from '@nestjs/swagger';
-import {ResourceNotFoundError} from '@stardustsorcery/lib-common';
-import {
+  ApiProblemResponse,
   ZodBody,
   ZodParams,
   ZodQuery,
   ZodResponse,
-  httpErrorOpenApiSchema,
 } from '@stardustsorcery/nestjs-lib-appcore-rest';
-import {DuplicateTaskTitleError} from '../../usecase/errors/duplicate-task-title.error.js';
 import {TaskUseCase} from '../../usecase/task.usecase.js';
 import {
   createTaskSchema,
-  httpErrorResponseSchema,
   listTasksQuerySchema,
   taskIdParamSchema,
   taskListSchema,
@@ -74,47 +61,30 @@ export class TasksRestController {
     description: 'Task found',
     schema: taskSchema,
   })
-  @ZodResponse({
+  @ApiProblemResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Task not found',
-    schema: httpErrorResponseSchema,
   })
   findOne(@ZodParams(taskIdParamSchema) params: TaskIdParamDto): TaskDto {
-    try {
-      return this.taskUseCase.findById(params.id);
-    } catch (error) {
-      if (error instanceof ResourceNotFoundError) {
-        throw new NotFoundException(error.message, {cause: error});
-      }
-      throw error;
-    }
+    return this.taskUseCase.findById(params.id);
   }
 
   @Post()
-  @HttpCode(HttpStatus.CREATED)
   @ApiOperation({summary: 'Create a new task'})
   @ZodResponse({
     status: HttpStatus.CREATED,
     description: 'Task created',
     schema: taskSchema,
   })
-  @ApiResponse({
+  @ApiProblemResponse({
     status: HttpStatus.CONFLICT,
     description: 'Duplicate task title',
-    schema: httpErrorOpenApiSchema,
   })
   create(
     @ZodBody(createTaskSchema, {description: 'Task creation payload'})
     body: CreateTaskDto,
   ): TaskDto {
-    try {
-      return this.taskUseCase.create(body);
-    } catch (error) {
-      if (error instanceof DuplicateTaskTitleError) {
-        throw new ConflictException(error.message, {cause: error});
-      }
-      throw error;
-    }
+    return this.taskUseCase.create(body);
   }
 
   @Patch(':id')
@@ -124,15 +94,13 @@ export class TasksRestController {
     description: 'Task updated',
     schema: taskSchema,
   })
-  @ApiResponse({
+  @ApiProblemResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Task not found',
-    schema: httpErrorOpenApiSchema,
   })
-  @ApiResponse({
+  @ApiProblemResponse({
     status: HttpStatus.CONFLICT,
     description: 'Duplicate task title',
-    schema: httpErrorOpenApiSchema,
   })
   update(
     @ZodParams(taskIdParamSchema) params: TaskIdParamDto,
@@ -142,30 +110,18 @@ export class TasksRestController {
     })
     body: UpdateTaskDto,
   ): TaskDto {
-    try {
-      return this.taskUseCase.update(params.id, body);
-    } catch (error) {
-      if (error instanceof ResourceNotFoundError) {
-        throw new NotFoundException(error.message, {cause: error});
-      }
-      if (error instanceof DuplicateTaskTitleError) {
-        throw new ConflictException(error.message, {cause: error});
-      }
-      throw error;
-    }
+    return this.taskUseCase.update(params.id, body);
   }
 
   @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({summary: 'Delete a task'})
-  @ApiResponse({
+  @ZodResponse({
     status: HttpStatus.NO_CONTENT,
     description: 'Task deleted',
   })
-  @ApiResponse({
+  @ApiProblemResponse({
     status: HttpStatus.NOT_FOUND,
     description: 'Task not found',
-    schema: httpErrorOpenApiSchema,
   })
   remove(
     @ZodParams(taskIdParamSchema, {
@@ -173,13 +129,6 @@ export class TasksRestController {
     })
     params: TaskIdParamDto,
   ): void {
-    try {
-      this.taskUseCase.remove(params.id);
-    } catch (error) {
-      if (error instanceof ResourceNotFoundError) {
-        throw new NotFoundException(error.message, {cause: error});
-      }
-      throw error;
-    }
+    this.taskUseCase.remove(params.id);
   }
 }

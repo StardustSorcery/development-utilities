@@ -1,7 +1,6 @@
 import {z} from 'zod';
 
 export const taskStatusSchema = z.enum(['todo', 'in_progress', 'done']);
-export type TaskStatusDto = z.output<typeof taskStatusSchema>;
 
 export const taskSchema = z.object({
   id: z.uuid(),
@@ -24,31 +23,9 @@ export const taskIdParamSchema = z.object({
 });
 export type TaskIdParamDto = z.output<typeof taskIdParamSchema>;
 
-export const listTasksInputSchema = z.object({
-  status: taskStatusSchema.optional().describe('Filter tasks by status'),
-  search: z
-    .string()
-    .trim()
-    .min(1)
-    .max(120)
-    .optional()
-    .describe('Case-insensitive keyword filter for title or description'),
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(100)
-    .optional()
-    .describe('Maximum number of tasks to return'),
-  offset: z
-    .number()
-    .int()
-    .min(0)
-    .optional()
-    .describe('Number of tasks to skip'),
-});
-export type ListTasksTrpcInputDto = z.output<typeof listTasksInputSchema>;
-
+/**
+ * Shared list/filter/pagination schema used across both REST (`@ZodQuery`) and tRPC (`stubQuery`).
+ */
 export const listTasksQuerySchema = z.object({
   status: taskStatusSchema.optional().describe('Filter tasks by status'),
   search: z
@@ -59,14 +36,14 @@ export const listTasksQuerySchema = z.object({
     .optional()
     .describe('Case-insensitive keyword filter for title or description'),
   limit: z.coerce
-    .number()
+    .number<number | string>()
     .int()
     .min(1)
     .max(100)
     .default(20)
     .describe('Maximum number of tasks to return'),
   offset: z.coerce
-    .number()
+    .number<number | string>()
     .int()
     .min(0)
     .default(0)
@@ -74,6 +51,9 @@ export const listTasksQuerySchema = z.object({
 });
 export type ListTasksQueryDto = z.output<typeof listTasksQuerySchema>;
 
+/**
+ * Shared task creation schema used across both REST (`@ZodBody`) and tRPC (`stubMutation`).
+ */
 export const createTaskSchema = z.object({
   title: z.string().trim().min(1).max(120).describe('Unique task title'),
   description: z
@@ -85,18 +65,6 @@ export const createTaskSchema = z.object({
   status: taskStatusSchema.default('todo').describe('Initial task status'),
 });
 export type CreateTaskDto = z.output<typeof createTaskSchema>;
-
-export const createTaskTrpcInputSchema = z.object({
-  title: z.string().trim().min(1).max(120).describe('Unique task title'),
-  description: z
-    .string()
-    .trim()
-    .max(1000)
-    .optional()
-    .describe('Optional task details'),
-  status: taskStatusSchema.optional().describe('Initial task status'),
-});
-export type CreateTaskTrpcInputDto = z.output<typeof createTaskTrpcInputSchema>;
 
 export const updateTaskSchema = z
   .object({
@@ -119,18 +87,11 @@ export const updateTaskTrpcInputSchema = z.object({
   id: z.uuid().describe('Task UUID'),
   patch: updateTaskSchema,
 });
-export type UpdateTaskTrpcInputDto = z.output<typeof updateTaskTrpcInputSchema>;
 
 export const deleteTaskResultSchema = z.object({
   deletedId: z.uuid(),
 });
 export type DeleteTaskResultDto = z.output<typeof deleteTaskResultSchema>;
-
-export const httpErrorResponseSchema = z.object({
-  statusCode: z.number().int(),
-  error: z.string().optional(),
-  message: z.string(),
-});
 
 export const callerRoleSchema = z.enum(['anonymous', 'member']);
 export type CallerRole = z.output<typeof callerRoleSchema>;

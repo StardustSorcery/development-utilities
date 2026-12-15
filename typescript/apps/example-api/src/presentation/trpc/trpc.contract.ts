@@ -1,13 +1,14 @@
 import {
-  notImplemented,
-  type InferProcedureHandler,
+  stubMutation,
+  stubQuery,
   type InferRouterHandlers,
+  type InferRouterProcedureHandler,
 } from '@stardustsorcery/lib-trpc';
 import {initTRPC, TRPCError} from '@trpc/server';
 import {
-  createTaskTrpcInputSchema,
+  createTaskSchema,
   deleteTaskResultSchema,
-  listTasksInputSchema,
+  listTasksQuerySchema,
   taskIdParamSchema,
   taskListSchema,
   taskSchema,
@@ -45,49 +46,38 @@ const protectedProcedure = t.procedure
   .use(enforceProcedureAuth);
 
 export const metaContractRouter = t.router({
-  whoami: publicProcedure.output(trpcWhoamiSchema).query(notImplemented),
+  whoami: stubQuery(publicProcedure.output(trpcWhoamiSchema)),
 });
 
 export const tasksContractRouter = t.router({
-  list: publicProcedure
-    .input(listTasksInputSchema)
-    .output(taskListSchema)
-    .query(notImplemented),
-  getById: publicProcedure
-    .input(taskIdParamSchema)
-    .output(taskSchema)
-    .query(notImplemented),
-  create: protectedProcedure
-    .input(createTaskTrpcInputSchema)
-    .output(taskSchema)
-    .mutation(notImplemented),
-  update: protectedProcedure
-    .input(updateTaskTrpcInputSchema)
-    .output(taskSchema)
-    .mutation(notImplemented),
-  remove: protectedProcedure
-    .input(taskIdParamSchema)
-    .output(deleteTaskResultSchema)
-    .mutation(notImplemented),
+  list: stubQuery(
+    publicProcedure.input(listTasksQuerySchema).output(taskListSchema),
+  ),
+  getById: stubQuery(
+    publicProcedure.input(taskIdParamSchema).output(taskSchema),
+  ),
+  create: stubMutation(
+    protectedProcedure.input(createTaskSchema).output(taskSchema),
+  ),
+  update: stubMutation(
+    protectedProcedure.input(updateTaskTrpcInputSchema).output(taskSchema),
+  ),
+  remove: stubMutation(
+    protectedProcedure.input(taskIdParamSchema).output(deleteTaskResultSchema),
+  ),
 });
 
 export const appContractRouter = t.router({
-  ping: publicProcedure.output(trpcPingOutputSchema).query(notImplemented),
+  ping: stubQuery(publicProcedure.output(trpcPingOutputSchema)),
   meta: metaContractRouter,
   tasks: tasksContractRouter,
 });
 
 export type AppContractRouter = typeof appContractRouter;
 export type AppTrpcHandlers = InferRouterHandlers<AppContractRouter>;
-export type MetaTrpcHandlers = InferRouterHandlers<
-  typeof metaContractRouter,
-  ExampleTrpcContext
->;
-export type TasksTrpcHandlers = InferRouterHandlers<
-  typeof tasksContractRouter,
-  ExampleTrpcContext
->;
-export type PingProcedureHandler = InferProcedureHandler<
-  AppContractRouter['_def']['record']['ping'],
-  ExampleTrpcContext
+export type MetaTrpcHandlers = InferRouterHandlers<typeof metaContractRouter>;
+export type TasksTrpcHandlers = InferRouterHandlers<typeof tasksContractRouter>;
+export type PingProcedureHandler = InferRouterProcedureHandler<
+  AppContractRouter,
+  'ping'
 >;
