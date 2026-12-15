@@ -6,5 +6,6 @@
   "typescript/packages/lib-common": "0.1.0",
   "typescript/packages/lib-trpc": "0.1.0",
   "typescript/packages/nestjs-lib-appcore": "0.1.0",
-  "typescript/packages/nestjs-lib-appcore-rest": "0.1.0"
+  "typescript/packages/nestjs-lib-appcore-rest": "0.1.0",
+  "typescript/packages/nestjs-lib-appcore-trpc": "0.1.0"
 }
