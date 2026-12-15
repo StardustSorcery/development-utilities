@@ -22,7 +22,7 @@
 pnpm add @stardustsorcery/nestjs-lib-appcore-trpc @stardustsorcery/nestjs-lib-appcore @stardustsorcery/lib-trpc @stardustsorcery/lib-common @trpc/server
 ```
 
-Peer dependencies: `@nestjs/common`（`^11 || ^12`）, `@nestjs/core`（`^11 || ^12`）, `@trpc/server`（`^11`）, `reflect-metadata`（`^0.2`）, `express`（`^4.18 || ^5`, optional）
+Peer dependencies: `@stardustsorcery/lib-common`（`^1.0`）, `@stardustsorcery/lib-trpc`（`^1.0`）, `@stardustsorcery/nestjs-lib-appcore`（`^1.0`）, `@nestjs/common`（`^11 || ^12`）, `@nestjs/core`（`^11 || ^12`）, `@trpc/server`（`^11`）, `reflect-metadata`（`^0.2`）, `express`（`^4.18 || ^5`, optional）
 
 ## クイックスタート（`TrpcModule.forRoot`）
 

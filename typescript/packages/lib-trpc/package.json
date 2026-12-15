@@ -2,6 +2,13 @@
   "name": "@stardustsorcery/lib-trpc",
   "version": "0.1.0",
   "description": "Framework-agnostic tRPC v11 stub contract utilities, router handler injection, and safe error formatting",
+  "keywords": [
+    "trpc",
+    "contract",
+    "router",
+    "error-handling",
+    "typescript"
+  ],
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -37,14 +44,13 @@
     "test": "vitest run",
     "clean": "rm -rf dist"
   },
-  "dependencies": {
-    "@stardustsorcery/lib-common": "workspace:^"
-  },
   "peerDependencies": {
+    "@stardustsorcery/lib-common": "workspace:^",
     "@trpc/server": "^11.0.0"
   },
   "devDependencies": {
     "@stardustsorcery/eslint-config": "workspace:*",
+    "@stardustsorcery/lib-common": "workspace:*",
     "@stardustsorcery/tsconfig": "workspace:*",
     "@stardustsorcery/vitest-config": "workspace:*",
     "@trpc/server": "catalog:",

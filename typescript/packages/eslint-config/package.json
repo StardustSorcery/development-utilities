@@ -2,6 +2,14 @@
   "name": "@stardustsorcery/eslint-config",
   "version": "0.3.0",
   "description": "Shared ESLint Flat Config presets for TypeScript, React, and NestJS",
+  "keywords": [
+    "eslint",
+    "eslint-config",
+    "flat-config",
+    "typescript-eslint",
+    "nestjs",
+    "react"
+  ],
   "license": "MIT",
   "type": "module",
   "repository": {

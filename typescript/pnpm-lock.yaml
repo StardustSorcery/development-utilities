@@ -447,14 +447,13 @@ importers:
         version: 5.1.2(@types/node@24.19.2)(vite@8.4.0(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
 
   packages/lib-trpc:
-    dependencies:
-      '@stardustsorcery/lib-common':
-        specifier: workspace:^
-        version: link:../lib-common
     devDependencies:
       '@stardustsorcery/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
+      '@stardustsorcery/lib-common':
+        specifier: workspace:*
+        version: link:../lib-common
       '@stardustsorcery/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
@@ -481,10 +480,6 @@ importers:
         version: 4.6.7
 
   packages/nestjs-lib-appcore:
-    dependencies:
-      '@stardustsorcery/lib-common':
-        specifier: workspace:^
-        version: link:../lib-common
     devDependencies:
       '@nestjs/common':
         specifier: 'catalog:'
@@ -504,6 +499,9 @@ importers:
       '@stardustsorcery/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
+      '@stardustsorcery/lib-common':
+        specifier: workspace:*
+        version: link:../lib-common
       '@stardustsorcery/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
@@ -545,13 +543,6 @@ importers:
         version: 5.1.2(@types/node@24.19.2)(vite@8.4.0(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
 
   packages/nestjs-lib-appcore-rest:
-    dependencies:
-      '@stardustsorcery/lib-common':
-        specifier: workspace:^
-        version: link:../lib-common
-      '@stardustsorcery/nestjs-lib-appcore':
-        specifier: workspace:^
-        version: link:../nestjs-lib-appcore
     devDependencies:
       '@nestjs/common':
         specifier: 'catalog:'
@@ -574,6 +565,12 @@ importers:
       '@stardustsorcery/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
+      '@stardustsorcery/lib-common':
+        specifier: workspace:*
+        version: link:../lib-common
+      '@stardustsorcery/nestjs-lib-appcore':
+        specifier: workspace:*
+        version: link:../nestjs-lib-appcore
       '@stardustsorcery/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
@@ -618,16 +615,6 @@ importers:
         version: 4.6.7
 
   packages/nestjs-lib-appcore-trpc:
-    dependencies:
-      '@stardustsorcery/lib-common':
-        specifier: workspace:^
-        version: link:../lib-common
-      '@stardustsorcery/lib-trpc':
-        specifier: workspace:^
-        version: link:../lib-trpc
-      '@stardustsorcery/nestjs-lib-appcore':
-        specifier: workspace:^
-        version: link:../nestjs-lib-appcore
     devDependencies:
       '@nestjs/common':
         specifier: 'catalog:'
@@ -638,12 +625,24 @@ importers:
       '@nestjs/platform-express':
         specifier: 'catalog:'
         version: 11.2.11(@nestjs/common@11.2.11(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@11.2.11)(supports-color@7.2.0)
+      '@nestjs/terminus':
+        specifier: 'catalog:'
+        version: 11.1.1(@nestjs/common@11.2.11(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@11.2.11)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/testing':
         specifier: 'catalog:'
         version: 11.2.11(@nestjs/common@11.2.11(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0))(@nestjs/core@11.2.11)(@nestjs/platform-express@11.2.11)
       '@stardustsorcery/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
+      '@stardustsorcery/lib-common':
+        specifier: workspace:*
+        version: link:../lib-common
+      '@stardustsorcery/lib-trpc':
+        specifier: workspace:*
+        version: link:../lib-trpc
+      '@stardustsorcery/nestjs-lib-appcore':
+        specifier: workspace:*
+        version: link:../nestjs-lib-appcore
       '@stardustsorcery/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig

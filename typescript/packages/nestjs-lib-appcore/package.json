@@ -2,6 +2,14 @@
   "name": "@stardustsorcery/nestjs-lib-appcore",
   "version": "0.1.0",
   "description": "Protocol-agnostic NestJS application core foundation: request correlation context (AsyncLocalStorage & X-Request-Id), structured logging, and Kubernetes health probes with graceful shutdown draining",
+  "keywords": [
+    "nestjs",
+    "health-check",
+    "kubernetes",
+    "request-context",
+    "logging",
+    "typescript"
+  ],
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -37,13 +45,11 @@
     "test": "vitest run",
     "clean": "rm -rf dist"
   },
-  "dependencies": {
-    "@stardustsorcery/lib-common": "workspace:^"
-  },
   "peerDependencies": {
     "@nestjs/common": "^11.0.0 || ^12.0.0",
     "@nestjs/core": "^11.0.0 || ^12.0.0",
     "@nestjs/terminus": "^11.0.0 || ^12.0.0",
+    "@stardustsorcery/lib-common": "workspace:^",
     "express": "^4.18.0 || ^5.0.0",
     "reflect-metadata": "^0.2.0"
   },
@@ -59,6 +65,7 @@
     "@nestjs/terminus": "catalog:",
     "@nestjs/testing": "catalog:",
     "@stardustsorcery/eslint-config": "workspace:*",
+    "@stardustsorcery/lib-common": "workspace:*",
     "@stardustsorcery/tsconfig": "workspace:*",
     "@stardustsorcery/vitest-config": "workspace:*",
     "@swc/core": "catalog:",

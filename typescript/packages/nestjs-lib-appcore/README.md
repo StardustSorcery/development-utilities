@@ -24,7 +24,7 @@
 pnpm add @stardustsorcery/nestjs-lib-appcore @stardustsorcery/lib-common @nestjs/terminus
 ```
 
-Peer dependencies: `@nestjs/common`（`^11 || ^12`）, `@nestjs/core`（`^11 || ^12`）, `@nestjs/terminus`（`^11 || ^12`）, `reflect-metadata`（`^0.2`）, `express`（`^4.18 || ^5`, optional）
+Peer dependencies: `@stardustsorcery/lib-common`（`^1.0`）, `@nestjs/common`（`^11 || ^12`）, `@nestjs/core`（`^11 || ^12`）, `@nestjs/terminus`（`^11 || ^12`）, `reflect-metadata`（`^0.2`）, `express`（`^4.18 || ^5`, optional）
 
 ## クイックスタート（`AppCoreModule`）
 

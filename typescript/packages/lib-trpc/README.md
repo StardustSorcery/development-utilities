@@ -14,7 +14,7 @@
 pnpm add @stardustsorcery/lib-trpc @stardustsorcery/lib-common @trpc/server
 ```
 
-Peer dependencies: `@trpc/server`（`^11.0.0`）
+Peer dependencies: `@stardustsorcery/lib-common`（`^1.0.0`）, `@trpc/server`（`^11.0.0`）
 
 ## 提供機能
 
