@@ -1,12 +1,12 @@
 # `@stardustsorcery/example-api`
 
-本ワークスペースの共通パッケージ群（AppCore・REST・tRPC・共通セマンティックエラー）をエンドツーエンド統合テストで網羅的に検証するためのプライベート NestJS リファレンスアプリケーションです。
+本ワークスペースの共通パッケージ群（6 カテゴリ命名体系に基づくユニバーサルコア `lib-common`、tRPC 共有契約基盤 `lib-trpc`、および NestJS ランタイム基盤 `nestjs-lib-appcore*`）を `peerDependencies` 一元化・再エクスポート禁止方針のもと単一アプリケーションへ明示統合し、エンドツーエンド統合テストで網羅的に検証するためのプライベート NestJS リファレンスアプリケーションです。
 
-- [`@stardustsorcery/lib-common`](../../packages/lib-common/README.md): トランスポート非依存のセマンティックエラー階層（`BaseError`, `ConflictError`, `ResourceNotFoundError` 等 12 カテゴリ）、リクエスト相関 ID（`x-request-id`）サニタイズ・生成、URL パス正規化・pathname 抽出
+- [`@stardustsorcery/lib-common`](../../packages/lib-common/README.md): トランスポート非依存のセマンティックエラー階層（`BaseError` / `ConflictError` / `ResourceNotFoundError` 等 12 カテゴリ・`isBaseError`）、相関 ID サニタイズ・生成、URL パス正規化・pathname 抽出、ユニバーサル構造化ロギング
 - [`@stardustsorcery/nestjs-lib-appcore`](../../packages/nestjs-lib-appcore/README.md): `AppCoreModule`（`AsyncLocalStorage` ベースの `RequestContextModule` + 相関 ID 自動付与 `AppCoreLogger` + Kubernetes `/livez`・`/readyz`・`/startupz` プローブ & `SIGTERM` ドレイン制御 `HealthModule`）
 - [`@stardustsorcery/nestjs-lib-appcore-rest`](../../packages/nestjs-lib-appcore-rest/README.md): RFC 9457 Problem Details（`application/problem+json`）グローバル例外フィルタ（`AppCoreRestModule`）と、Zod v4 スキーマを Single Source of Truth とした REST 入出力検証・OpenAPI 3.0 生成（`@ZodBody`, `@ZodQuery`, `@ZodParams`, `@ZodResponse`, `@ApiProblemResponse`, `setupSwagger`）
 - [`@stardustsorcery/lib-trpc`](../../packages/lib-trpc/README.md): パース済み `z.output` 型を維持するスタブ契約定義（`stubQuery`, `stubMutation`）、ハンドラ型推論（`InferRouterHandlers`, `InferRouterProcedureHandler`）、メソッド束縛（`bindHandlerMethod`）、`BaseError` 自動変換 & 5xx マスキング整形（`implementRouter`, `createTrpcErrorFormatter`）
-- [`@stardustsorcery/nestjs-lib-appcore-trpc`](../../packages/nestjs-lib-appcore-trpc/README.md): NestJS DI コンテナ・`RequestContextService`・`HttpException` / `BaseError` 自動変換・Express `/trpc` エラー分離ミドルウェアを統合する動的モジュール（`TrpcModule`）
+- [`@stardustsorcery/nestjs-lib-appcore-trpc`](../../packages/nestjs-lib-appcore-trpc/README.md): NestJS DI コンテナ・`RequestContextService`・`HttpException` / `BaseError` 自動変換・Express `/trpc` エラー分離ミドルウェアを統合する tRPC サーバー動的モジュール（`TrpcModule`）
 - [`@stardustsorcery/vitest-config`](../../packages/vitest-config/README.md): `unplugin-swc` デコレータメタデータ変換・`reflect-metadata` 自動プリロードを備えた NestJS 向け共有 Vitest 設定プリセット（`@stardustsorcery/vitest-config/nestjs`）
 
 ## ディレクトリ構成

@@ -1,0 +1,68 @@
+{
+  "name": "@stardustsorcery/nestjs-lib-common",
+  "version": "0.1.0",
+  "description": "Transport-agnostic NestJS adapter for @stardustsorcery/lib-common structured logging: LoggerService bridge, DI module, and Node process.env configuration boundary",
+  "keywords": [
+    "nestjs",
+    "logging",
+    "opentelemetry",
+    "structured-logging",
+    "typescript"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/StardustSorcery/development-utilities.git",
+    "directory": "typescript/packages/nestjs-lib-common"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.spec.ts",
+    "!src/**/*.test.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@stardustsorcery/lib-common": "workspace:^",
+    "reflect-metadata": "^0.2.0"
+  },
+  "devDependencies": {
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/testing": "catalog:",
+    "@stardustsorcery/eslint-config": "workspace:*",
+    "@stardustsorcery/lib-common": "workspace:*",
+    "@stardustsorcery/tsconfig": "workspace:*",
+    "@stardustsorcery/vitest-config": "workspace:*",
+    "@swc/core": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

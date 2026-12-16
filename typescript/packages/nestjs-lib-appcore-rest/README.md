@@ -18,7 +18,9 @@ NestJS REST API 基盤パッケージです。RFC 9457 Problem Details（`applic
 pnpm add @stardustsorcery/nestjs-lib-appcore-rest @stardustsorcery/nestjs-lib-appcore @stardustsorcery/lib-common
 ```
 
-Peer dependencies: `@stardustsorcery/lib-common`（`^1.0`）, `@stardustsorcery/nestjs-lib-appcore`（`^1.0`）, `@nestjs/common`（`^11 || ^12`）, `@nestjs/core`（`^11 || ^12`）, `@nestjs/swagger`（`^11 || ^12`）, `reflect-metadata`（`^0.2`）, `rxjs`（`^7.1`）, `zod`（`^4`）
+Peer dependencies: `@stardustsorcery/nestjs-lib-appcore`（`^1.0.0`）, `@stardustsorcery/lib-common`（`^1.0.0`）, `@nestjs/common`（`^11.0.0 || ^12.0.0`）, `@nestjs/core`（`^11.0.0 || ^12.0.0`）, `@nestjs/swagger`（`^11.0.0 || ^12.0.0`）, `reflect-metadata`（`^0.2.0`）, `rxjs`（`^7.1.0`）, `zod`（`^4.0.0`）
+
+> コントローラやユースケース層で `ResourceNotFoundError` / `ConflictError` 等のセマンティック例外を送出する場合は、所有元である [`@stardustsorcery/lib-common`](../lib-common/README.md) から直接 import してください。
 
 ## 使い方
 
@@ -167,3 +169,4 @@ export class ItemsController {
 | `ZodResponseInterceptor` / `ZodResponseSerializationException`          | 出力検証・未知フィールド除去 Interceptor と内部契約違反例外（クライアントには `500` として秘匿）                                                                              |
 | `setupSwagger` / `zodToOpenApiSchema`                                   | `ProblemDetails` スキーマ自動登録・本番無効化（`enabled: false`）・パス正規化対応の Swagger セットアップと Zod -> OpenAPI 3.0 変換                                            |
 | `problemDetailsOpenApiSchema` / `validationProblemDetailsOpenApiSchema` | RFC 9457 OpenAPI 3.0 コンポーネントスキーマ定義                                                                                                                               |
+| `ValidationIssue`（型再エクスポート）                                   | `ValidationProblemDetails['errors'][number]` シグネチャ互換用（`1.x` SemVer 維持。新規コードでは `@stardustsorcery/lib-common` からの直接 import を推奨）                     |

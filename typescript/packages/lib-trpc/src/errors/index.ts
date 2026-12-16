@@ -2,6 +2,7 @@ export {
   createTrpcErrorFormatter,
   formatStandardTrpcErrorShape,
   isServerTrpcErrorCode,
+  isStandardTrpcErrorData,
   type StandardTrpcErrorData,
   type StandardTrpcErrorShape,
   type TrpcErrorFormatterOptions,

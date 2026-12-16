@@ -24,7 +24,9 @@
 pnpm add @stardustsorcery/nestjs-lib-appcore @stardustsorcery/lib-common @nestjs/terminus
 ```
 
-Peer dependencies: `@stardustsorcery/lib-common`（`^1.0`）, `@nestjs/common`（`^11 || ^12`）, `@nestjs/core`（`^11 || ^12`）, `@nestjs/terminus`（`^11 || ^12`）, `reflect-metadata`（`^0.2`）, `express`（`^4.18 || ^5`, optional）
+Peer dependencies: `@stardustsorcery/lib-common`（`^1.0.0`）, `@nestjs/common`（`^11.0.0 || ^12.0.0`）, `@nestjs/core`（`^11.0.0 || ^12.0.0`）, `@nestjs/terminus`（`^11.0.0 || ^12.0.0`）, `reflect-metadata`（`^0.2.0`）, `express`（`^4.18.0 || ^5.0.0`, optional）
+
+> アプリケーションコードで `BaseError` サブクラスや相関 ID ユーティリティを利用する場合は [`@stardustsorcery/lib-common`](../lib-common/README.md) から直接 import し、`lib-common` の構造化ロガー（OpenTelemetry Logs Data Model NDJSON 等）を NestJS DI へ統合したい場合は [`@stardustsorcery/nestjs-lib-common`](../nestjs-lib-common/README.md) を併用できます。
 
 ## クイックスタート（`AppCoreModule`）
 
@@ -114,16 +116,17 @@ async function bootstrap(): Promise<void> {
 
 ## 主なエクスポート一覧
 
-| シンボル                                                                                  | 用途                                                                                 |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `AppCoreModule` / `AppCoreOptions` / `AppCoreModuleOptions` / `AppCoreModuleAsyncOptions` | `RequestContextModule` + `HealthModule` + `AppCoreLogger` の統合動的モジュール       |
-| `RequestContextModule` / `RequestContextService` / `RequestContextOptions`                | `AsyncLocalStorage` リクエストコンテキストと `X-Request-Id` 検証・応答ヘッダ付与     |
-| `getRequestContext` / `getRequestId` / `runWithRequestContext`                            | DI なしでも現在の `RequestContext` / `requestId` を参照・開始できる関数群            |
-| `ensureHttpRequestContext` / `runInHttpRequestContext`                                    | 下流 HTTP アダプタ（REST / tRPC）でのリクエストコンテキスト保証・実行ヘルパー        |
-| `REQUEST_ID_HEADER` / `RESPONSE_REQUEST_ID_HEADER` / `resolveRequestId` 等                | `@stardustsorcery/lib-common` の相関 ID 定数・検証・採番ユーティリティ再エクスポート |
-| `AppCoreLogger` / `AppCoreLoggerOptions` / `formatErrorForLog`                            | `requestId` 自動付与対応の NestJS `ConsoleLogger` 拡張ロガーと例外ログ整形関数       |
-| `HealthModule` / `HealthStateService` / `HealthOptions` 等                                | `/livez`・`/readyz`・`/startupz` プローブと動的ヘルス状態・ドレイン制御              |
-| `inspectHttpException` / `isTerminusHealthCheckResult` / `isTerminusHealthCheckException` | NestJS `HttpException` のトランスポート中立構造解析と Terminus `503` 応答判定        |
-| `classifyBodyParserError` / `formatRetryAfterHeader`                                      | Express `body-parser` エラー分類と `Retry-After` ヘッダ値整形                        |
-| `resolveStaticMountPath` / `claimExpressMountPaths`                                       | Express 静的マウントパス検証と同一インスタンス上のパス衝突検知                       |
-| `HealthCheckService` / `HealthIndicatorService` / `HealthCheckResult` 等                  | `@nestjs/terminus` の主要サービス・型定義の再エクスポート                            |
+| シンボル                                                                                     | 用途                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AppCoreModule` / `AppCoreOptions` / `AppCoreModuleOptions` / `AppCoreModuleAsyncOptions`    | `RequestContextModule` + `HealthModule` + `AppCoreLogger` の統合動的モジュール                                                                                          |
+| `RequestContextModule` / `RequestContextService` / `RequestContextOptions`                   | `AsyncLocalStorage` リクエストコンテキストと `X-Request-Id` 検証・応答ヘッダ付与                                                                                        |
+| `getRequestContext` / `getRequestId` / `runWithRequestContext`                               | DI なしでも現在の `RequestContext` / `requestId` を参照・開始できる関数群                                                                                               |
+| `ensureHttpRequestContext` / `runInHttpRequestContext`                                       | 下流 HTTP アダプタ（REST / tRPC）でのリクエストコンテキスト保証・実行ヘルパー                                                                                           |
+| `RESPONSE_REQUEST_ID_HEADER`                                                                 | HTTP レスポンスへ相関 ID をエコーする際の標準ヘッダ名定数（`'X-Request-Id'`）                                                                                           |
+| `REQUEST_ID_HEADER` / `resolveRequestId` / `RequestContext` 等（`1.x` 互換限定エクスポート） | `RequestContextService` シグネチャと直結する `lib-common` 相関 ID 型・関数の限定再エクスポート（新規コードでは `@stardustsorcery/lib-common` からの直接 import を推奨） |
+| `AppCoreLogger` / `AppCoreLoggerOptions` / `formatErrorForLog`                               | `requestId` 自動付与対応の NestJS `ConsoleLogger` 拡張ロガーと例外ログ整形関数                                                                                          |
+| `HealthModule` / `HealthStateService` / `HealthOptions` 等                                   | `/livez`・`/readyz`・`/startupz` プローブと動的ヘルス状態・ドレイン制御                                                                                                 |
+| `inspectHttpException` / `isTerminusHealthCheckResult` / `isTerminusHealthCheckException`    | NestJS `HttpException` のトランスポート中立構造解析と Terminus `503` 応答判定                                                                                           |
+| `classifyBodyParserError` / `formatRetryAfterHeader`                                         | Express `body-parser` エラー分類と `Retry-After` ヘッダ値整形                                                                                                           |
+| `resolveStaticMountPath` / `claimExpressMountPaths`                                          | Express 静的マウントパス検証と同一インスタンス上のパス衝突検知                                                                                                          |
+| `HealthCheckService` / `HealthIndicatorService` / `HealthCheckResult` 等                     | `@nestjs/terminus` の主要サービス・型定義の再エクスポート                                                                                                               |
