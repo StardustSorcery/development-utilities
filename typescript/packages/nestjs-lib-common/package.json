@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/nestjs-lib-common",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Transport-agnostic NestJS adapter for @stardustsorcery/lib-common structured logging: LoggerService bridge, DI module, and Node process.env configuration boundary",
   "keywords": [
     "nestjs",
