@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/vite-react-lib-trpc",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Vite + React tRPC v11 client adapter: browser httpBatchLink factory with automatic x-request-id correlation, React 18/19 Context & hook factory, and typed StandardTrpcErrorData extraction",
   "keywords": [
     "react",
