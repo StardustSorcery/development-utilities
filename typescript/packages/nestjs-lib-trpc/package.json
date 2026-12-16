@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/nestjs-lib-trpc",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "NestJS tRPC v11 client adapter: DI module with multi-client named tokens, per-request correlation ID propagation, and typed StandardTrpcErrorData extraction",
   "keywords": [
     "nestjs",
