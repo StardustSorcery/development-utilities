@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/nestjs-lib-appcore",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Protocol-agnostic NestJS application core foundation: request correlation context (AsyncLocalStorage & X-Request-Id), structured logging, and Kubernetes health probes with graceful shutdown draining",
   "keywords": [
     "nestjs",
