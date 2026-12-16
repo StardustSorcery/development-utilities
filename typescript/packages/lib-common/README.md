@@ -2,14 +2,21 @@
 
 ゼロ依存・フレームワーク非依存・ランタイム非依存（ブラウザ / Vite・Edge / Workers・Node.js・NestJS・Domain / UseCase / Infra）の TypeScript 共通基盤パッケージです。
 
-- **やること**: プロトコル非依存のセマンティックエラー階層（12 カテゴリ・機械可読エラーコード・外部公開境界 `expose` / `publicMessage`・構造化バリデーション `ValidationIssue`・リトライ制御）、リクエスト相関 ID（`x-request-id`）の検証・サニタイズ・生成プリミティブ、URL パス正規化・安全な pathname 抽出。
-- **やらないこと**: HTTP ステータス番号や RFC 9457 レスポンス形状、HTTP フレーミングエラー（413 / 415 等）、tRPC エラーコード、NestJS / Express 型、`node:async_hooks`（`AsyncLocalStorage` は `@stardustsorcery/nestjs-lib-appcore` の責務）、特定バリデーションライブラリ（`zod` 等）へのランタイム依存。
+- **やること**: プロトコル非依存のセマンティックエラー階層（12 カテゴリ・機械可読エラーコード・外部公開境界 `expose` / `publicMessage`・構造化バリデーション `ValidationIssue`・リトライ制御）、リクエスト相関 ID（`x-request-id`）の検証・サニタイズ・生成プリミティブ、URL パス正規化・安全な pathname 抽出、ユニバーサル構造化ロギング基盤（OpenTelemetry Logs Data Model 準拠 NDJSON / ローカル `console` / Web フロントエンド `console` 出力）。
+- **やらないこと**: HTTP ステータス番号や RFC 9457 レスポンス形状、HTTP フレーミングエラー（413 / 415 等）、tRPC エラーコード、NestJS / Express 型、`node:async_hooks`（`AsyncLocalStorage` は `@stardustsorcery/nestjs-lib-appcore` の責務）、`process.env` 暗黙参照や OTLP ネットワーク送信・非同期バッチ・ファイルローテーション（OTel Collector / Fluent Bit / クラウドエージェント等のインフラコレクタの責務）、特定バリデーション・テレメトリライブラリ（`zod`, `@opentelemetry/*` 等）へのランタイム依存。
 
 ## インストール
 
 ```bash
 pnpm add @stardustsorcery/lib-common
 ```
+
+本パッケージは 6 カテゴリ命名体系のベース層（`lib-common`）であり、利用側アプリケーションおよび下流パッケージ（`peerDependencies` 経由、上流シンボルの `export *` 再エクスポートなし）から直接インストール・import します。
+
+各フレームワーク固有のロギング DI / Context 統合や環境変数解決境界を利用する場合は、本パッケージと併せて対応する `{framework}-lib-common` アダプタを導入してください：
+
+- **NestJS アプリケーション（DI ロギング・`LoggerService` ブリッジ・`process.env` 境界）**: [`@stardustsorcery/nestjs-lib-common`](../nestjs-lib-common/README.md)
+- **Vite + React アプリケーション（`LoggerProvider` / `useLogger`・`ErrorBoundary` / `createRoot` 補助・`import.meta.env` 境界）**: [`@stardustsorcery/vite-react-lib-common`](../vite-react-lib-common/README.md)
 
 ## 提供機能
 
@@ -90,3 +97,93 @@ resolveRequestId(undefined); // UUID v4
 
 - `normalizeUrlPath(path?, defaultPath?)`: 静的マウントパスを「重複スラッシュ圧縮・先頭スラッシュあり・末尾スラッシュなし（`'/'` を除く）」に正規化し、`?`・`#`・`\`・内部空白・ASCII 制御文字を含む不正入力には `RangeError` を送出します。
 - `extractUrlPathname(rawUrl)`: 未信頼のリクエスト URL から制御文字・`?query`・`#fragment` を除去し、重複スラッシュを圧縮した安全な pathname（既定 `'/'`）を抽出します。
+
+### 5. ユニバーサル構造化ロギング基盤（`createLogger`, `createOtelJsonSink`, `createLocalConsoleSink`, `createWebConsoleSink`）
+
+Node.js / NestJS・Edge / Workers・ブラウザ / Vite・Domain / UseCase 層のすべてで単一の `Logger` 契約を共有する、ゼロ依存・ランタイム非依存の構造化ロギング基盤です。
+
+- **DRY 単一コアパイプライン（`buildLogRecord`, `serializeError`, `normalizeLogAttributes`）**: レベル閾値の早期判定（`isLogLevelEnabled` により無効レベル時は時刻取得・コンテキスト解決・属性正規化を実行せず即座にスキップ）、属性マージ（優先度: `context().attributes` < `child()` の `bindings` < 呼び出し時 `attributes`）、W3C Trace Context（`traceId` / `spanId` / `traceFlags`）の検証（`isValidTraceId`, `isValidSpanId`, `isValidTraceFlags`）とトップレベル昇格、`{error}` 予約キーによる例外の構造化シリアライズ（`BaseError` の `code` / `category` / `retryable` 自動抽出・深さ上限付き `cause` 連鎖・クロス realm 判定）、循環参照（`'[Circular]'`）・`BigInt`・`Date` 等を含む `JSON.stringify` 非例外保証の正規化をコアで 1 度だけ実行し、各 `LogSink` は最終表現の整形・出力のみを担います。
+- **YAGNI と明示的 `preset` 選択（`process.env` / `node:*` 非結合）**: `process.env`（`NODE_ENV`, `LOG_LEVEL` 等）の暗黙参照、`node:async_hooks`、ANSI カラーコード、`%s` 文字列補間、OTLP ネットワーク送信・非同期バッチを排し、コンポジションルートから `preset: 'local' | 'server' | 'web'`（既定 `'server'`）と `level: 'debug' | 'info' | 'warn' | 'error' | 'silent'`（既定 `'info'`、不正値は `RangeError`）または任意の `sink: LogSink`（テスト・無効化用の `NOOP_LOGGER` / `noopSink` 含む）を明示指定します。`globalThis.console` への構造的ディスパッチ（`ConsoleLike` + `.apply` による `this` 束縛保持）により、`lib: ["ES2023"]` / `types: []` ビルド環境やブラウザ DOM `Console` でも安全に動作します。
+- **フレームワーク別ロギングアダプタとの明確な責務分離（`peerDependencies` 連携・再エクスポートなし）**: Node.js `process.env` 解決境界や NestJS `LoggerService` / DI 統合は [`@stardustsorcery/nestjs-lib-common`](../nestjs-lib-common/README.md) が、Vite `import.meta.env` 解決境界や React `LoggerProvider` / `useLogger` / `ErrorBoundary`・`createRoot` エラーハンドラ補助は [`@stardustsorcery/vite-react-lib-common`](../vite-react-lib-common/README.md) がそれぞれ本パッケージを `peerDependencies` として参照する薄いアダプタとして担います（`export *` による上流シンボルの再エクスポートは行わず、`createLogger`・`NOOP_LOGGER`・エラー階層等は常に本パッケージから直接 import します）。
+
+#### プリセットとビルトインシンク一覧
+
+| `preset`           | シンク生成関数（オプション）                                | 純粋整形ヘルパー                        | 主な実行環境 / 出力形式                                                                                                                                                                                                                                                                       |
+| ------------------ | ----------------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'server'`（既定） | `createOtelJsonSink(options?: OtelJsonSinkOptions)`         | `toOtelLogRecord`, `formatOtelJsonLine` | **サーバー / Edge / コンテナ**: **OpenTelemetry Logs Data Model** 準拠の厳格な 1 行 NDJSON（RFC 3339 `timestamp`, `severityNumber` `5`/`9`/`13`/`17`, `severityText`, `body`, `attributes` + `exception.*`, `resource`, W3C `traceId`/`spanId`/`traceFlags`, `\u2028`/`\u2029` エスケープ済） |
+| `'local'`          | `createLocalConsoleSink(options?: LocalConsoleSinkOptions)` | `formatLocalConsoleLine`                | **ローカル開発 CLI**: `<ISO時刻> <LEVEL> <制御文字エスケープ済単一行メッセージ>[ <JSONコンテキスト>]` + 改行スタックトレース（`Caused by:` 連鎖含む）。ログインジェクション防止・ANSI コードなし（`LocalConsoleSinkOptions` は `{console?}` のみ）・空コンテキスト時の `{}` 省略              |
+| `'web'`            | `createWebConsoleSink(options?: WebConsoleSinkOptions)`     | `formatWebConsoleArgs`                  | **ブラウザ / Vite フロントエンド**: 冗長な時刻文字列を省き、DevTools のオブジェクトツリー展開を活かせる `console[level](message)`（付加情報なし時 1 引数）または `console[level](message, payload)`（凍結プレーンオブジェクト第 2 引数）で出力                                                |
+
+#### 実行環境別の利用例
+
+```ts
+import {
+  createLogger,
+  createOtelJsonSink,
+  NOOP_LOGGER,
+  UpstreamError,
+} from '@stardustsorcery/lib-common';
+
+// 1. サーバー実行（preset: 'server' / OpenTelemetry Logs Data Model NDJSON）
+// AsyncLocalStorage 等（nestjs-lib-appcore 等）の動的相関 ID・W3C トレースは context フックで疎結合に注入
+const serverLogger = createLogger({
+  preset: 'server',
+  level: 'info',
+  resource: {'service.name': 'example-api', 'service.version': '1.0.0'},
+  context: () => ({
+    attributes: {requestId: 'req-42'},
+    trace: {
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      spanId: '00f067aa0ba902b7',
+      traceFlags: 1,
+    },
+  }),
+});
+
+// child() でイミュータブルな属性バインディングを持つ子ロガーを派生
+const cacheLogger = serverLogger.child({component: 'cache'});
+
+// {error} 予約キーで BaseError / Error（cause 連鎖含む）を構造化出力
+// OTel シンクでは attributes に exception.type / exception.message / exception.stacktrace を自動設定
+const error = new UpstreamError('Redis 10.0.1.9:6379 ETIMEDOUT', {
+  cause: new Error('ETIMEDOUT'),
+});
+cacheLogger.error('Cache lookup failed', {key: 'task:1', error});
+// => 1 行 NDJSON 出力（severityNumber: 17, severityText: 'ERROR', body: 'Cache lookup failed',
+//    attributes: {'exception.type': 'UpstreamError', 'exception.message': '...', 'exception.stacktrace': '...',
+//                 requestId: 'req-42', component: 'cache', key: 'task:1'},
+//    resource: {'service.name': 'example-api', 'service.version': '1.0.0'},
+//    traceId: '4bf92f3577b34da6a3ce929d0e0e4736', spanId: '00f067aa0ba902b7', traceFlags: 1）
+
+// カスタム出力先が必要な場合は createOtelJsonSink({write}) を sink に注入可能
+const customSinkLogger = createLogger({
+  sink: createOtelJsonSink({
+    resource: {'service.name': 'batch-worker'},
+    write: jsonLine => {
+      void jsonLine;
+    },
+  }),
+});
+customSinkLogger.info('Batch started', {jobId: 'job-1'});
+
+// 2. ローカル開発実行（preset: 'local' / 人間可読単一行 + 改行スタックトレース）
+const localLogger = createLogger({preset: 'local', level: 'debug'});
+localLogger.debug('Query executed', {durationMs: 12});
+// => 2026-12-16T06:20:49.123Z DEBUG Query executed {"durationMs":12}
+
+// 3. Web フロントエンド実行（preset: 'web' / DevTools 構造化オブジェクト展開）
+// ※ Vite + React アプリでは createWebLogger / LoggerProvider / useLogger / ErrorBoundary 補助を備えた
+//   @stardustsorcery/vite-react-lib-common の利用を推奨します
+const webLogger = createLogger({
+  preset: 'web',
+  level: 'debug',
+  bindings: {feature: 'checkout'},
+});
+
+const checkoutLogger = webLogger.child({component: 'CheckoutForm'});
+checkoutLogger.warn('Retrying payment request', {attempt: 2});
+// => console.warn('Retrying payment request', {feature: 'checkout', component: 'CheckoutForm', attempt: 2})
+
+// 4. 単体テスト等でのログ出力無効化
+NOOP_LOGGER.info('Suppressed in unit tests');
+```

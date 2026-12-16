@@ -122,7 +122,76 @@ export interface TrpcErrorFormatterOptions<TContext = unknown> {
 }
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isValidationIssue(value: unknown): value is ValidationIssue {
+  if (!isObjectRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.message === 'string' &&
+    (value.path === undefined || typeof value.path === 'string')
+  );
+}
+
+/**
+ * Runtime type guard validating whether an unknown value (such as `TRPCClientError.data`)
+ * conforms to the {@link StandardTrpcErrorData} wire payload produced by {@link createTrpcErrorFormatter}.
+ */
+export function isStandardTrpcErrorData(
+  value: unknown,
+): value is StandardTrpcErrorData {
+  if (!isObjectRecord(value)) {
+    return false;
+  }
+  if (
+    typeof value.code !== 'string' ||
+    !Object.prototype.hasOwnProperty.call(
+      DEFAULT_APP_CODE_BY_TRPC_CODE,
+      value.code,
+    )
+  ) {
+    return false;
+  }
+  if (
+    typeof value.httpStatus !== 'number' ||
+    !Number.isInteger(value.httpStatus) ||
+    value.httpStatus < 100 ||
+    value.httpStatus > 599
+  ) {
+    return false;
+  }
+  if (value.path !== undefined && typeof value.path !== 'string') {
+    return false;
+  }
+  if (value.stack !== undefined && typeof value.stack !== 'string') {
+    return false;
+  }
+  if (value.appCode !== undefined && typeof value.appCode !== 'string') {
+    return false;
+  }
+  if (value.requestId !== undefined && typeof value.requestId !== 'string') {
+    return false;
+  }
+  if (value.retryable !== undefined && typeof value.retryable !== 'boolean') {
+    return false;
+  }
+  if (
+    value.retryAfterSeconds !== undefined &&
+    (typeof value.retryAfterSeconds !== 'number' ||
+      !Number.isFinite(value.retryAfterSeconds))
+  ) {
+    return false;
+  }
+  if (
+    value.errors !== undefined &&
+    (!Array.isArray(value.errors) ||
+      !value.errors.every(item => isValidationIssue(item)))
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function resolveContextRequestId<TContext>(

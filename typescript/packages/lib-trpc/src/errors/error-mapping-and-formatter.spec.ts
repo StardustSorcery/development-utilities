@@ -23,6 +23,7 @@ import {
   createMappedTrpcError,
   createTrpcErrorFormatter,
   isServerTrpcErrorCode,
+  isStandardTrpcErrorData,
   toTrpcError,
   type StandardTrpcErrorShape,
 } from './index.js';
@@ -394,6 +395,64 @@ describe('toTrpcError, isServerTrpcErrorCode & createTrpcErrorFormatter', () => 
       expect(formatted.message).toBe('Internal server error');
       expect(formatted.data.requestId).toBe('als-req-777');
       expect(formatted.data.stack).toContain('TRPCError');
+      expect(isStandardTrpcErrorData(formatted.data)).toBe(true);
+    });
+
+    it('validates StandardTrpcErrorData shapes strictly via isStandardTrpcErrorData', () => {
+      expect(
+        isStandardTrpcErrorData({
+          code: 'NOT_FOUND',
+          httpStatus: 404,
+          path: 'tasks.getById',
+          appCode: 'RESOURCE_NOT_FOUND',
+          requestId: 'req-404',
+          retryable: false,
+        }),
+      ).toBe(true);
+
+      expect(
+        isStandardTrpcErrorData({
+          code: 'BAD_REQUEST',
+          httpStatus: 400,
+          retryAfterSeconds: 30,
+          stack: 'Error: Invalid',
+          errors: [
+            {path: 'title', message: 'Required'},
+            {message: 'Root issue'},
+          ],
+        }),
+      ).toBe(true);
+
+      for (const invalid of [
+        null,
+        undefined,
+        'NOT_FOUND',
+        404,
+        [],
+        {},
+        {code: 'UNKNOWN_TRPC_CODE', httpStatus: 400},
+        {code: 'toString', httpStatus: 400},
+        {code: 'BAD_REQUEST', httpStatus: '400'},
+        {code: 'BAD_REQUEST', httpStatus: 400.5},
+        {code: 'BAD_REQUEST', httpStatus: 99},
+        {code: 'BAD_REQUEST', httpStatus: 600},
+        {code: 'BAD_REQUEST', httpStatus: 400, path: 123},
+        {code: 'BAD_REQUEST', httpStatus: 400, stack: false},
+        {code: 'BAD_REQUEST', httpStatus: 400, appCode: 42},
+        {code: 'BAD_REQUEST', httpStatus: 400, requestId: null},
+        {code: 'BAD_REQUEST', httpStatus: 400, retryable: 'yes'},
+        {code: 'BAD_REQUEST', httpStatus: 400, retryAfterSeconds: Number.NaN},
+        {code: 'BAD_REQUEST', httpStatus: 400, errors: 'not-an-array'},
+        {code: 'BAD_REQUEST', httpStatus: 400, errors: [null]},
+        {code: 'BAD_REQUEST', httpStatus: 400, errors: [{path: 'a'}]},
+        {
+          code: 'BAD_REQUEST',
+          httpStatus: 400,
+          errors: [{path: 1, message: 'bad path'}],
+        },
+      ]) {
+        expect(isStandardTrpcErrorData(invalid)).toBe(false);
+      }
     });
   });
 });

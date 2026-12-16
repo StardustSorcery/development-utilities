@@ -16,7 +16,11 @@ on:
           - packages/eslint-config
           - packages/vitest-config
           - packages/lib-common
+          - packages/nestjs-lib-common
+          - packages/vite-react-lib-common
           - packages/lib-trpc
+          - packages/nestjs-lib-trpc
+          - packages/vite-react-lib-trpc
           - packages/nestjs-lib-appcore
           - packages/nestjs-lib-appcore-rest
           - packages/nestjs-lib-appcore-trpc
@@ -50,7 +54,7 @@ jobs:
           PATHS_RELEASED: ${{ steps.release.outputs.paths_released }}
           TARGET_PACKAGE: ${{ inputs.typescript_package }}
         run: |
-          ORDER='["packages/tsconfig","packages/prettier-config","packages/eslint-config","packages/vitest-config","packages/lib-common","packages/lib-trpc","packages/nestjs-lib-appcore","packages/nestjs-lib-appcore-rest","packages/nestjs-lib-appcore-trpc"]'
+          ORDER='["packages/tsconfig","packages/prettier-config","packages/eslint-config","packages/vitest-config","packages/lib-common","packages/nestjs-lib-common","packages/vite-react-lib-common","packages/lib-trpc","packages/nestjs-lib-trpc","packages/vite-react-lib-trpc","packages/nestjs-lib-appcore","packages/nestjs-lib-appcore-rest","packages/nestjs-lib-appcore-trpc"]'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             packages=$(jq -cn --arg pkg "$TARGET_PACKAGE" '[$pkg]')
           else
