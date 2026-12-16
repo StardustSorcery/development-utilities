@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/nestjs-lib-appcore-rest",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "REST API foundation for NestJS: RFC 9457 Problem Details exception filter, Zod request/response validation & decorators, and OpenAPI 3.0 / Swagger integration",
   "keywords": [
     "nestjs",
