@@ -22,12 +22,12 @@
 
 ### 共有ツール設定パッケージ（`packages/`）
 
-| パッケージ                                                                 | 概要                                                                                                                                             |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`@stardustsorcery/tsconfig`](./packages/tsconfig/README.md)               | 厳格な TypeScript 共有設定プリセット（`base.json`, `library.json`, `nestjs.json`, `react.json`, `vite-react.json`）                              |
-| [`@stardustsorcery/eslint-config`](./packages/eslint-config/README.md)     | `typescript-eslint` 型検査付き（`strictTypeChecked` + `stylisticTypeChecked`）共有 ESLint Flat Config（`base`, `nestjs`, `react`, `vite-react`） |
-| [`@stardustsorcery/prettier-config`](./packages/prettier-config/README.md) | Google TypeScript Style Guide 準拠の共有 Prettier 設定                                                                                           |
-| [`@stardustsorcery/vitest-config`](./packages/vitest-config/README.md)     | 明示的インポート標準の共有 Vitest 設定プリセット（`base`, `nestjs` — `unplugin-swc` デコレータメタデータ変換・`reflect-metadata` 自動読込）      |
+| パッケージ                                                                 | 概要                                                                                                                                                |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@stardustsorcery/tsconfig`](./packages/tsconfig/README.md)               | `${configDir}` 対応の厳格な TypeScript 共有設定・ビルドプリセット（`base.json`, `library*.json`, `nestjs*.json`, `react*.json`, `vite-react.json`） |
+| [`@stardustsorcery/eslint-config`](./packages/eslint-config/README.md)     | `typescript-eslint` 型検査付き（`strictTypeChecked` + `stylisticTypeChecked`）共有 ESLint Flat Config（`base`, `nestjs`, `react`, `vite-react`）    |
+| [`@stardustsorcery/prettier-config`](./packages/prettier-config/README.md) | Google TypeScript Style Guide 準拠の共有 Prettier 設定                                                                                              |
+| [`@stardustsorcery/vitest-config`](./packages/vitest-config/README.md)     | 明示的インポート標準の共有 Vitest 設定プリセット（`base`, `nestjs` — `unplugin-swc` デコレータメタデータ変換・`reflect-metadata` 自動読込）         |
 
 ### 統合検証アプリケーション（`apps/`）
 

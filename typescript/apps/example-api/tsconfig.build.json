@@ -1,7 +1,10 @@
 {
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "types": ["node"]
-  },
-  "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts", "src/integration-test/**"]
+  "extends": "@stardustsorcery/tsconfig/nestjs.build.json",
+  "exclude": [
+    "src/**/*.spec.ts",
+    "src/**/*.spec.tsx",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/integration-test/**"
+  ]
 }
