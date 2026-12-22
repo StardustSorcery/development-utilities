@@ -77,7 +77,6 @@
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
     "supertest": "catalog:",
-    "swagger-ui-express": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"

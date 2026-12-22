@@ -11,17 +11,17 @@ trustPolicy: no-downgrade
 catalogMode: prefer
 catalog:
   '@eslint/js': ^10.0.1
-  '@nestjs/common': ^11.2.11
-  '@nestjs/core': ^11.2.11
-  '@nestjs/platform-express': ^11.2.11
-  '@nestjs/swagger': ^11.4.8
-  '@nestjs/terminus': ^11.1.1
-  '@nestjs/testing': ^11.2.11
+  '@nestjs/common': ^12.6.3
+  '@nestjs/core': ^12.6.3
+  '@nestjs/platform-express': ^12.6.3
+  '@nestjs/swagger': ^12.1.3
+  '@nestjs/terminus': ^12.2.1
+  '@nestjs/testing': ^12.6.3
   '@swc/core': ^1.16.22
   '@trpc/client': ^11.29.5
   '@trpc/server': ^11.29.5
   '@types/express': ^5.0.6
-  '@types/node': ^24.0.0
+  '@types/node': ^26.6.11
   '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0
   '@types/supertest': ^7.2.1
@@ -37,7 +37,6 @@ catalog:
   reflect-metadata: ^0.2.2
   rxjs: ^7.8.2
   supertest: ^7.3.2
-  swagger-ui-express: ^5.0.1
   tsx: ^4.23.15
   turbo: ^2.11.13
   typescript: ^6.0.3
