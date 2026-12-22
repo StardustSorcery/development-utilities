@@ -1,4 +1,11 @@
 export {
+  createContractTrpc,
+  type ContractTrpcOptions,
+  type ContractTrpcOptionsWithoutTransformer,
+  type ContractTrpcOptionsWithTransformer,
+  type ContractTrpcRoot,
+} from './create-contract-trpc.js';
+export {
   implementRouter,
   type ImplementRouterOptions,
 } from './implement-router.js';

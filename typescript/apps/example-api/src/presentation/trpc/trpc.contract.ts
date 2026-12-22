@@ -1,10 +1,11 @@
 import {
+  createContractTrpc,
   stubMutation,
   stubQuery,
   type InferRouterHandlers,
   type InferRouterProcedureHandler,
 } from '@stardustsorcery/lib-trpc';
-import {initTRPC, TRPCError} from '@trpc/server';
+import {TRPCError} from '@trpc/server';
 import {
   createTaskSchema,
   deleteTaskResultSchema,
@@ -22,10 +23,7 @@ export interface ExampleProcedureMeta {
   readonly authRequired?: boolean;
 }
 
-const t = initTRPC
-  .context<ExampleTrpcContext>()
-  .meta<ExampleProcedureMeta>()
-  .create({allowOutsideOfServer: true});
+const t = createContractTrpc<ExampleTrpcContext, ExampleProcedureMeta>();
 
 const enforceProcedureAuth = t.middleware(({ctx, meta, next}) => {
   if (meta?.authRequired && ctx.actorId === undefined) {

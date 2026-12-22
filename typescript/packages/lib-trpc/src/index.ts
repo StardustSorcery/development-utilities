@@ -1,2 +1,30 @@
-export * from './contract/index.js';
-export * from './errors/index.js';
+export {
+  bindHandlerMethod,
+  createContractTrpc,
+  implementRouter,
+  stubMutation,
+  stubQuery,
+  type ContractTrpcOptions,
+  type ContractTrpcOptionsWithoutTransformer,
+  type ContractTrpcOptionsWithTransformer,
+  type ContractTrpcRoot,
+  type DefaultContextSentinel,
+  type ImplementRouterOptions,
+  type InferRouterHandlers,
+  type InferRouterProcedureHandler,
+} from './contract/index.js';
+export {
+  createMappedTrpcError,
+  createTrpcErrorFormatter,
+  formatStandardTrpcErrorShape,
+  getTrpcErrorMetadata,
+  isServerTrpcErrorCode,
+  isStandardTrpcErrorData,
+  toTrpcError,
+  type CreateMappedTrpcErrorOptions,
+  type StandardTrpcErrorData,
+  type StandardTrpcErrorShape,
+  type TrpcErrorFormatterOptions,
+  type TrpcErrorMapper,
+  type TrpcErrorMetadata,
+} from './errors/index.js';
