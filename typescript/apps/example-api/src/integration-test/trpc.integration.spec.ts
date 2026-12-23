@@ -15,7 +15,7 @@ import {
   type ExampleApiTestContext,
 } from './test-harness.js';
 
-describe('tRPC integration (@stardustsorcery/lib-trpc & nestjs-lib-appcore-trpc)', () => {
+describe('tRPC integration (@stardustsorcery/lib-trpc & nestjs-lib-trpc)', () => {
   let ctx: ExampleApiTestContext;
 
   beforeEach(async () => {

@@ -1,5 +1,6 @@
 import {Module, type DynamicModule} from '@nestjs/common';
 import type {Logger} from '@stardustsorcery/lib-common';
+import {RequestContextService} from '../request-context/request-context.service.js';
 import {
   LOGGING_MODULE_OPTIONS,
   LoggingConfigurableModuleClass,
@@ -28,7 +29,7 @@ function assertSingleAsyncOption(
 
 /**
  * Transport-agnostic NestJS dynamic module providing `@stardustsorcery/lib-common`'s {@link Logger}
- * (`LOGGER_TOKEN` / `@InjectLogger()`) alongside {@link NestLoggerService} (`app.useLogger(...)`).
+ * (`LOGGER_TOKEN` / `@InjectLogger()`), {@link NestLoggerService}, and {@link RequestContextService}.
  */
 @Module({
   providers: [
@@ -39,8 +40,9 @@ function assertSingleAsyncOption(
         createNestLogger(options),
     },
     NestLoggerService,
+    RequestContextService,
   ],
-  exports: [LOGGER_TOKEN, NestLoggerService],
+  exports: [LOGGER_TOKEN, NestLoggerService, RequestContextService],
 })
 export class LoggingModule extends LoggingConfigurableModuleClass {
   static override forRoot(options: LoggingModuleOptions = {}): DynamicModule {

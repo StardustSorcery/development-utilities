@@ -1,35 +1,36 @@
 import 'reflect-metadata';
 import type {INestApplication} from '@nestjs/common';
 import type {OpenAPIObject} from '@nestjs/swagger';
-import {Test} from '@nestjs/testing';
 import {isBaseError} from '@stardustsorcery/lib-common';
-import {HealthStateService} from '@stardustsorcery/nestjs-lib-appcore';
+import type {StandardTrpcErrorData} from '@stardustsorcery/lib-trpc';
 import {
-  APPCORE_REST_MODULE_OPTIONS,
+  APP_CORE_MODULE_OPTIONS,
+  HealthStateService,
+} from '@stardustsorcery/nestjs-lib-appcore';
+import {createNestTestApp} from '@stardustsorcery/nestjs-lib-appcore/testing';
+import {
   PROBLEM_JSON_CONTENT_TYPE,
+  REST_MODULE_OPTIONS,
+  getOpenApiDocument,
+  setupSwagger,
   type ProblemDetails,
   type ProblemDetailsErrorContext,
-} from '@stardustsorcery/nestjs-lib-appcore-rest';
+} from '@stardustsorcery/nestjs-lib-rest';
+import {createNestTrpcClient} from '@stardustsorcery/nestjs-lib-trpc/client';
 import {
   TRPC_MODULE_OPTIONS,
-  type StandardTrpcErrorData,
   type TrpcErrorHandler,
-} from '@stardustsorcery/nestjs-lib-appcore-trpc';
-import {
-  createTRPCClient,
-  httpBatchLink,
-  routerType,
-  TRPCClientError,
-  type TRPCClient,
-} from '@trpc/client';
-import type {Server} from 'node:http';
-import type {AddressInfo} from 'node:net';
+} from '@stardustsorcery/nestjs-lib-trpc/server';
+import {TRPCClientError, type TRPCClient} from '@trpc/client';
 import type request from 'supertest';
 import {expect} from 'vitest';
-import {AppModule} from '../app.module.js';
+import {
+  AppModule,
+  exampleAppCoreOptions,
+  exampleSwaggerOptions,
+} from '../app.module.js';
 import {exampleTrpcOptions} from '../presentation/trpc/trpc-presentation.module.js';
 import type {AppContractRouter} from '../presentation/trpc/trpc.contract.js';
-import {setupExampleApi, type SetupExampleApiOptions} from '../setup-app.js';
 import {TaskUseCase} from '../usecase/task.usecase.js';
 
 export const UUID_V4_PATTERN =
@@ -38,6 +39,10 @@ export const SEEDED_TASK_ID = '11111111-1111-4111-8111-111111111111';
 export const MISSING_TASK_ID = '00000000-0000-4000-8000-000000000000';
 
 export type SupertestTarget = Parameters<typeof request>[0];
+
+export interface ExampleApiHarnessOptions {
+  readonly swaggerEnabled?: boolean;
+}
 
 export interface RecordedRestError {
   readonly status: number;
@@ -142,67 +147,85 @@ export async function withStubbedMethod<
 }
 
 export async function createExampleApiTestContext(
-  setupOptions: SetupExampleApiOptions = {},
+  harnessOptions: ExampleApiHarnessOptions = {},
 ): Promise<ExampleApiTestContext> {
   const restErrors: RecordedRestError[] = [];
   const trpcErrors: RecordedTrpcError[] = [];
+  const swaggerEnabled = harnessOptions.swaggerEnabled ?? true;
 
-  const moduleRef = await Test.createTestingModule({
-    imports: [AppModule],
-  })
-    .overrideProvider(APPCORE_REST_MODULE_OPTIONS)
-    .useValue({
-      onError: ({
-        exception,
-        problem,
-        status,
-        requestId,
-      }: ProblemDetailsErrorContext) => {
-        restErrors.push({
-          status,
-          code: problem.code,
-          requestId,
-          exceptionMessage:
-            exception instanceof Error ? exception.message : String(exception),
-          isDomainError: isBaseError(exception),
+  const testApp = await createNestTestApp(AppModule, {
+    customizeBuilder: builder => {
+      let customized = builder
+        .overrideProvider(REST_MODULE_OPTIONS)
+        .useValue({
+          logger: false,
+          onError: ({
+            exception,
+            problem,
+            status,
+            requestId,
+          }: ProblemDetailsErrorContext) => {
+            restErrors.push({
+              status,
+              code: problem.code,
+              requestId,
+              exceptionMessage:
+                exception instanceof Error
+                  ? exception.message
+                  : String(exception),
+              isDomainError: isBaseError(exception),
+            });
+          },
+        })
+        .overrideProvider(TRPC_MODULE_OPTIONS)
+        .useValue({
+          ...exampleTrpcOptions,
+          logger: false,
+          onError: ({path, error}: Parameters<TrpcErrorHandler>[0]) => {
+            const domainError = isBaseError(error.cause)
+              ? error.cause
+              : undefined;
+            trpcErrors.push({
+              path,
+              code: error.code,
+              message: error.message,
+              isDomainError: domainError !== undefined,
+              causeName: domainError?.name,
+              domainCode: domainError?.code,
+              retryable: domainError?.retryable,
+            });
+          },
         });
-      },
-    })
-    .overrideProvider(TRPC_MODULE_OPTIONS)
-    .useValue({
-      ...exampleTrpcOptions,
-      onError: ({path, error}: Parameters<TrpcErrorHandler>[0]) => {
-        const domainError = isBaseError(error.cause) ? error.cause : undefined;
-        trpcErrors.push({
-          path,
-          code: error.code,
-          message: error.message,
-          isDomainError: domainError !== undefined,
-          causeName: domainError?.name,
-          domainCode: domainError?.code,
-          retryable: domainError?.retryable,
-        });
-      },
-    })
-    .compile();
 
-  const app = moduleRef.createNestApplication();
-  const openApiDocument = setupExampleApi(app, {
-    useAppCoreLogger: false,
-    ...setupOptions,
+      if (!swaggerEnabled) {
+        customized = customized
+          .overrideProvider(APP_CORE_MODULE_OPTIONS)
+          .useValue({
+            ...exampleAppCoreOptions,
+            beforeInit: (app: INestApplication) => {
+              setupSwagger(app, {
+                ...exampleSwaggerOptions,
+                enabled: false,
+              });
+            },
+          });
+      }
+
+      return customized;
+    },
   });
 
-  await app.listen(0, '127.0.0.1');
-  const server = app.getHttpServer() as Server;
-  const {port} = server.address() as AddressInfo;
-  const baseUrl = `http://127.0.0.1:${port}`;
+  const openApiDocument = getOpenApiDocument(testApp.app);
+  if (openApiDocument === undefined) {
+    throw new Error('Expected OpenAPI document to be attached by setupSwagger');
+  }
 
   return {
-    app,
-    httpServer: server as SupertestTarget,
+    app: testApp.app,
+    httpServer: testApp.app.getHttpServer() as SupertestTarget,
     openApiDocument,
-    taskUseCase: app.get(TaskUseCase),
-    healthStateService: app.get(HealthStateService),
+    taskUseCase: testApp.app.get(TaskUseCase),
+    healthStateService: testApp.app.get(HealthStateService),
     restErrors,
     trpcErrors,
     createTrpcClient: headersOrOptions => {
@@ -218,34 +241,27 @@ export async function createExampleApiTestContext(
           ? headersOrOptions.onResponseHeaders
           : undefined;
 
-      return createTRPCClient({
-        router: routerType<AppContractRouter>(),
-        links: [
-          httpBatchLink({
-            url: `${baseUrl}/trpc`,
-            ...(resolvedHeaders !== undefined
-              ? {headers: () => ({...resolvedHeaders})}
-              : {}),
-            ...(onResponseHeaders !== undefined
-              ? {
-                  fetch: (async (
-                    input: Parameters<typeof globalThis.fetch>[0],
-                    init?: Parameters<typeof globalThis.fetch>[1],
-                  ) => {
-                    const response = await globalThis.fetch(input, init);
-                    onResponseHeaders(response.headers);
-                    return response;
-                  }) as NonNullable<
-                    Parameters<typeof httpBatchLink>[0]['fetch']
-                  >,
-                }
-              : {}),
-          }),
-        ],
+      return createNestTrpcClient<AppContractRouter>({
+        url: `${testApp.baseUrl}/trpc`,
+        batch: true,
+        resolveRequestId: false,
+        ...(resolvedHeaders !== undefined
+          ? {headers: () => ({...resolvedHeaders})}
+          : {}),
+        ...(onResponseHeaders !== undefined
+          ? {
+              fetch: (async (
+                input: Parameters<typeof globalThis.fetch>[0],
+                init?: Parameters<typeof globalThis.fetch>[1],
+              ) => {
+                const response = await globalThis.fetch(input, init);
+                onResponseHeaders(response.headers);
+                return response;
+              }) as typeof globalThis.fetch,
+            }
+          : {}),
       });
     },
-    close: async () => {
-      await app.close();
-    },
+    close: () => testApp.close(),
   };
 }

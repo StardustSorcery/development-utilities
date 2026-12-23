@@ -1,6 +1,6 @@
 # `@stardustsorcery/vite-react-lib-common`
 
-6 カテゴリ命名体系の `{framework}-lib-common` に位置づく、Vite + React（React 18 / 19 対応）フロントエンドアプリケーション向けの構造化ロギング・環境変数境界アダプタパッケージです。[`@stardustsorcery/lib-common`](../lib-common/README.md)（`peerDependencies`）のユニバーサルロギングコアに対し、Vite 環境変数解決境界・React Context / Hook・`ErrorBoundary` および React 19 `createRoot` エラーハンドラ連携を提供します。
+Clean Architecture 準拠の 5 カテゴリ（4 レイヤー）命名体系の L2 `{framework}-lib-common` に位置づく、Vite + React（React 18 / 19 対応）フロントエンドアプリケーション向けの構造化ロギング・環境変数境界アダプタパッケージです。[`@stardustsorcery/lib-common`](../lib-common/README.md)（`peerDependencies`）のユニバーサルロギングコアに対し、Vite 環境変数解決境界・React Context / Hook・`ErrorBoundary` および React 19 `createRoot` エラーハンドラ連携を提供します。
 
 - **Vite `import.meta.env` 構成境界（`createWebLogger`, `resolveViteLoggerEnv`, `resolveLogLevelFromViteEnv`）**: `node_modules` 内で `import.meta.env` を暗黙参照せず、アプリケーションのコンポジションルートから渡された `ViteEnvLike`（`DEV`, `PROD`, `MODE`, `VITE_LOG_LEVEL`）を決定論的に検証・解決して DevTools 最適化済みの `'web'` プリセットロガーを生成します。
 - **React 18 / 19 対応 Context & Hook（`LoggerProvider`, `useLogger`）**: Provider 未配置時でも安全な `NOOP_LOGGER` を既定値とし、`useLogger(bindings)` にインラインオブジェクトを渡しても正規化後のキー／値内容が同一である限りメモ化された子ロガー（`logger.child(bindings)`）を安定して返します。

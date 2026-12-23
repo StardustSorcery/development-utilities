@@ -1,3 +1,0 @@
-{
-  "extends": ["@stardustsorcery/tsconfig/nestjs.build.json", "./tsconfig.json"]
-}

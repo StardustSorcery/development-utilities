@@ -6,7 +6,8 @@
   1. 契約（入出力スキーマ・`.meta()`・カスタム middleware・ルーター構造）の安全な初期化（`createContractTrpc` — `allowOutsideOfServer: true`・`isDev: false`・`createTrpcErrorFormatter()` を既定適用）、**手動型注釈ゼロでポータブルな `.d.ts` を出力できる引数なし `.query()` / `.mutation()` 契約終端ビルダー**（および後方互換 `stubQuery`, `stubMutation`、明示型注釈エイリアス `ContractQuery`, `ContractMutation`）、ならびにサーバー実装との分離（`InferRouterHandlers`, `InferRouterProcedureHandler`, `bindHandlerMethod`, `implementRouter`）。
   2. `@stardustsorcery/lib-common` のセマンティック例外（`BaseError` 12 カテゴリ）から `TRPCError` への決定論的マッピング（`toTrpcError`, `isServerTrpcErrorCode`）およびフレームワーク例外拡張用の `mapError` / `createMappedTrpcError`。
   3. 5xx 内部エラーメッセージとスタックトレースの漏洩を既定で防止し、`appCode`・`requestId`・`retryable`・`retryAfterSeconds`・構造化 `errors: ValidationIssue[]` を付与する `createTrpcErrorFormatter` と、クライアント境界等での構造検証用型ガード `isStandardTrpcErrorData`。
-- **やらないこと**: `@stardustsorcery/lib-common` や `@trpc/server` シンボルの再エクスポート（`export *` 無）、NestJS DI・NestJS `HttpException` 変換・Express ミドルウェアマウント（`@stardustsorcery/nestjs-lib-appcore-trpc` の責務）、フレームワーク別 tRPC クライアント統合（`@stardustsorcery/nestjs-lib-trpc` / `@stardustsorcery/vite-react-lib-trpc` の責務）。
+  4. `@trpc/client` ランタイム依存を一切持たない、tRPC クライアント共通の URL 検証・バッチ上限検証・`x-request-id` 相関ヘッダ安全マージプリミティブ（`validateTrpcClientUrl`, `validateTrpcBatchOptions`, `mergeTrpcCorrelationHeaders`）。
+- **やらないこと**: `@stardustsorcery/lib-common` や `@trpc/server` シンボルの再エクスポート（`export *` 無）、NestJS DI・NestJS `HttpException` 変換・Express ミドルウェアマウント（`@stardustsorcery/nestjs-lib-trpc/server` の責務）、フレームワーク別 tRPC クライアント統合（`@stardustsorcery/nestjs-lib-trpc/client` / `@stardustsorcery/vite-react-lib-trpc` の責務）。
 
 ## インストール
 
@@ -16,7 +17,7 @@ pnpm add @stardustsorcery/lib-trpc @stardustsorcery/lib-common @trpc/server
 
 Peer dependencies: `@stardustsorcery/lib-common`（`^1.0.0`）, `@trpc/server`（`^11.0.0`）
 
-> NestJS サーバーへのマウントには [`@stardustsorcery/nestjs-lib-appcore-trpc`](../nestjs-lib-appcore-trpc/README.md)、NestJS DI クライアントには [`@stardustsorcery/nestjs-lib-trpc`](../nestjs-lib-trpc/README.md)、Vite + React クライアントには [`@stardustsorcery/vite-react-lib-trpc`](../vite-react-lib-trpc/README.md) と本パッケージを `peerDependencies` として組み合わせて利用します。
+> NestJS サーバーへのマウントには [`@stardustsorcery/nestjs-lib-trpc/server`](../nestjs-lib-trpc/README.md)、NestJS DI クライアントには [`@stardustsorcery/nestjs-lib-trpc/client`](../nestjs-lib-trpc/README.md)、Vite + React クライアントには [`@stardustsorcery/vite-react-lib-trpc`](../vite-react-lib-trpc/README.md) と本パッケージを `peerDependencies` として組み合わせて利用します。
 
 ## 提供機能
 
@@ -131,3 +132,5 @@ export const implementedRouter = implementRouter(appContractRouter, {
 | `isServerTrpcErrorCode`                                             | `TRPC_ERROR_CODE_KEY` が 5xx 系サーバーエラーコードかどうかを判定する関数                                        |
 | `toTrpcError` / `createMappedTrpcError` / `TrpcErrorMapper`         | `BaseError` -> `TRPCError` 決定論的変換およびフレームワーク例外用のメタデータ付き `TRPCError` 生成ユーティリティ |
 | `getTrpcErrorMetadata` / `TrpcErrorMetadata`                        | `createMappedTrpcError` で付与された公開境界・`appCode`・`retryable` 等のメタデータ取得関数・型                  |
+| `validateTrpcClientUrl` / `validateTrpcBatchOptions`                | `@trpc/client` 非依存のクライアント URL 検証およびバッチ上限オプション（`maxURLLength`, `maxItems`）検証関数     |
+| `mergeTrpcCorrelationHeaders` / `TrpcBatchOptions`                  | 既存 `x-request-id` 優先・`__proto__` 汚染防止付きの相関ヘッダマージ関数および共通バッチオプション型             |

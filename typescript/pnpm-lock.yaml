@@ -332,12 +332,15 @@ importers:
       '@stardustsorcery/nestjs-lib-appcore':
         specifier: workspace:^
         version: link:../../packages/nestjs-lib-appcore
-      '@stardustsorcery/nestjs-lib-appcore-rest':
+      '@stardustsorcery/nestjs-lib-common':
         specifier: workspace:^
-        version: link:../../packages/nestjs-lib-appcore-rest
-      '@stardustsorcery/nestjs-lib-appcore-trpc':
+        version: link:../../packages/nestjs-lib-common
+      '@stardustsorcery/nestjs-lib-rest':
         specifier: workspace:^
-        version: link:../../packages/nestjs-lib-appcore-trpc
+        version: link:../../packages/nestjs-lib-rest
+      '@stardustsorcery/nestjs-lib-trpc':
+        specifier: workspace:^
+        version: link:../../packages/nestjs-lib-trpc
       '@trpc/server':
         specifier: 'catalog:'
         version: 11.35.1(@types/express@5.0.6)(typescript@6.0.3)
@@ -508,6 +511,9 @@ importers:
       '@stardustsorcery/lib-common':
         specifier: workspace:*
         version: link:../lib-common
+      '@stardustsorcery/nestjs-lib-common':
+        specifier: workspace:*
+        version: link:../nestjs-lib-common
       '@stardustsorcery/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
@@ -548,7 +554,49 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
 
-  packages/nestjs-lib-appcore-rest:
+  packages/nestjs-lib-common:
+    devDependencies:
+      '@nestjs/common':
+        specifier: 'catalog:'
+        version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/testing':
+        specifier: 'catalog:'
+        version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)
+      '@stardustsorcery/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@stardustsorcery/lib-common':
+        specifier: workspace:*
+        version: link:../lib-common
+      '@stardustsorcery/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@stardustsorcery/vitest-config':
+        specifier: workspace:*
+        version: link:../vitest-config
+      '@swc/core':
+        specifier: 'catalog:'
+        version: 1.16.22
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      eslint:
+        specifier: 'catalog:'
+        version: 10.15.0
+      reflect-metadata:
+        specifier: 'catalog:'
+        version: 0.2.2
+      rxjs:
+        specifier: 'catalog:'
+        version: 7.8.2
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
+
+  packages/nestjs-lib-rest:
     devDependencies:
       '@nestjs/common':
         specifier: 'catalog:'
@@ -574,9 +622,9 @@ importers:
       '@stardustsorcery/lib-common':
         specifier: workspace:*
         version: link:../lib-common
-      '@stardustsorcery/nestjs-lib-appcore':
+      '@stardustsorcery/nestjs-lib-common':
         specifier: workspace:*
-        version: link:../nestjs-lib-appcore
+        version: link:../nestjs-lib-common
       '@stardustsorcery/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
@@ -617,7 +665,7 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
 
-  packages/nestjs-lib-appcore-trpc:
+  packages/nestjs-lib-trpc:
     devDependencies:
       '@nestjs/common':
         specifier: 'catalog:'
@@ -628,9 +676,6 @@ importers:
       '@nestjs/platform-express':
         specifier: 'catalog:'
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(rxjs@7.8.2)
-      '@nestjs/terminus':
-        specifier: 'catalog:'
-        version: 12.2.1(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(@nestjs/swagger@12.1.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(reflect-metadata@0.2.2)(typescript@6.0.3))(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/testing':
         specifier: 'catalog:'
         version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)
@@ -643,9 +688,9 @@ importers:
       '@stardustsorcery/lib-trpc':
         specifier: workspace:*
         version: link:../lib-trpc
-      '@stardustsorcery/nestjs-lib-appcore':
+      '@stardustsorcery/nestjs-lib-common':
         specifier: workspace:*
-        version: link:../nestjs-lib-appcore
+        version: link:../nestjs-lib-common
       '@stardustsorcery/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
@@ -685,108 +730,6 @@ importers:
       supertest:
         specifier: 'catalog:'
         version: 7.3.2
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
-
-  packages/nestjs-lib-common:
-    devDependencies:
-      '@nestjs/common':
-        specifier: 'catalog:'
-        version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/core':
-        specifier: 'catalog:'
-        version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/testing':
-        specifier: 'catalog:'
-        version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)
-      '@stardustsorcery/eslint-config':
-        specifier: workspace:*
-        version: link:../eslint-config
-      '@stardustsorcery/lib-common':
-        specifier: workspace:*
-        version: link:../lib-common
-      '@stardustsorcery/tsconfig':
-        specifier: workspace:*
-        version: link:../tsconfig
-      '@stardustsorcery/vitest-config':
-        specifier: workspace:*
-        version: link:../vitest-config
-      '@swc/core':
-        specifier: 'catalog:'
-        version: 1.16.22
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      eslint:
-        specifier: 'catalog:'
-        version: 10.15.0
-      reflect-metadata:
-        specifier: 'catalog:'
-        version: 0.2.2
-      rxjs:
-        specifier: 'catalog:'
-        version: 7.8.2
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
-
-  packages/nestjs-lib-trpc:
-    devDependencies:
-      '@nestjs/common':
-        specifier: 'catalog:'
-        version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/core':
-        specifier: 'catalog:'
-        version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/testing':
-        specifier: 'catalog:'
-        version: 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(@nestjs/platform-express@12.6.3)
-      '@stardustsorcery/eslint-config':
-        specifier: workspace:*
-        version: link:../eslint-config
-      '@stardustsorcery/lib-common':
-        specifier: workspace:*
-        version: link:../lib-common
-      '@stardustsorcery/lib-trpc':
-        specifier: workspace:*
-        version: link:../lib-trpc
-      '@stardustsorcery/tsconfig':
-        specifier: workspace:*
-        version: link:../tsconfig
-      '@stardustsorcery/vitest-config':
-        specifier: workspace:*
-        version: link:../vitest-config
-      '@swc/core':
-        specifier: 'catalog:'
-        version: 1.16.22
-      '@trpc/client':
-        specifier: 'catalog:'
-        version: 11.35.1(@trpc/server@11.35.1(@types/express@5.0.6)(typescript@6.0.3))(typescript@6.0.3)
-      '@trpc/server':
-        specifier: 'catalog:'
-        version: 11.35.1(@types/express@5.0.6)(typescript@6.0.3)
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.11
-      eslint:
-        specifier: 'catalog:'
-        version: 10.15.0
-      reflect-metadata:
-        specifier: 'catalog:'
-        version: 0.2.2
-      rxjs:
-        specifier: 'catalog:'
-        version: 7.8.2
       typescript:
         specifier: 'catalog:'
         version: 6.0.3

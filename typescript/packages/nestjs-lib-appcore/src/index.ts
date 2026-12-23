@@ -1,5 +1,63 @@
-export * from './app-core/index.js';
-export * from './health/index.js';
-export * from './http/index.js';
-export * from './logging/index.js';
-export * from './request-context/index.js';
+export {
+  APP_CORE_MODULE_OPTIONS,
+  AppCoreModule,
+  AppLifecycleService,
+  type AppCoreBeforeInitHook,
+  type AppCoreGlobalPrefixOptions,
+  type AppCoreModuleAsyncOptions,
+  type AppCoreModuleExtras,
+  type AppCoreModuleOptions,
+  type AppCoreOptions,
+  type AppCoreOptionsFactory,
+  type AppCoreVersioningOptions,
+} from './app-core/index.js';
+export {
+  configureNestApp,
+  createNestApp,
+  startNestApp,
+  type ConfigureNestAppOptions,
+  type CreateNestAppOptions,
+  type CreateNestHeadlessAppOptions,
+  type CreateNestHttpAppOptions,
+  type NestApplicationContextOptions,
+  type NestHttpApplicationOptions,
+  type NestRootModule,
+  type StartNestAppOptions,
+  type StartNestHeadlessAppOptions,
+  type StartNestHttpAppOptions,
+} from './bootstrap/index.js';
+export {
+  HEALTH_MODULE_OPTIONS,
+  HealthCheckService,
+  HealthIndicatorService,
+  HealthModule,
+  HealthStateService,
+  type HealthCheckResult,
+  type HealthCheckStatus,
+  type HealthErrorLogStyle,
+  type HealthIndicatorFunction,
+  type HealthIndicatorResult,
+  type HealthIndicatorStatus,
+  type HealthIndicatorsFactory,
+  type HealthIndicatorsOption,
+  type HealthModuleAsyncOptions,
+  type HealthModuleExtras,
+  type HealthModuleOptions,
+  type HealthOptions,
+  type HealthOptionsFactory,
+  type HealthStateMetadata,
+} from './health/index.js';
+export {
+  REQUEST_CONTEXT_MODULE_OPTIONS,
+  RESPONSE_REQUEST_ID_HEADER,
+  RequestContextModule,
+  ensureHttpRequestContext,
+  runInHttpRequestContext,
+  type HttpRequestLike,
+  type HttpResponseLike,
+  type RequestContextModuleAsyncOptions,
+  type RequestContextModuleExtras,
+  type RequestContextModuleOptions,
+  type RequestContextOptions,
+  type RequestContextOptionsFactory,
+} from './request-context/index.js';

@@ -1,10 +1,11 @@
 import {Module, type DynamicModule} from '@nestjs/common';
+import {noopSink} from '@stardustsorcery/lib-common';
+import {
+  LoggingModule,
+  type LoggingOptions,
+} from '@stardustsorcery/nestjs-lib-common';
 import {HealthModule} from '../health/health.module.js';
 import {assertSingleAsyncOption} from '../internal/module-utils.js';
-import {
-  APP_CORE_LOGGER_OPTIONS,
-  AppCoreLogger,
-} from '../logging/app-core.logger.js';
 import {RequestContextModule} from '../request-context/request-context.module.js';
 import {
   APP_CORE_MODULE_OPTIONS,
@@ -13,18 +14,48 @@ import {
   type AppCoreModuleOptions,
   type AppCoreOptions,
 } from './app-core-module.options.js';
+import {AppLifecycleService} from './app-lifecycle.service.js';
 
 @Module({})
 class AppCoreOptionsHostModule extends AppCoreOptionsHostConfigurableModuleClass {}
 
+function resolveLoggingOptions(options: AppCoreOptions): LoggingOptions {
+  if (options.logging === false) {
+    return {
+      level: 'silent',
+      sink: noopSink,
+      ...(options.serviceName !== undefined
+        ? {serviceName: options.serviceName}
+        : {}),
+    };
+  }
+
+  return {
+    ...(options.serviceName !== undefined
+      ? {serviceName: options.serviceName}
+      : {}),
+    ...(options.logging ?? {}),
+  };
+}
+
 /**
- * Umbrella NestJS application foundation module composing {@link RequestContextModule},
- * {@link HealthModule}, and {@link AppCoreLogger} in a single registration.
+ * Single unified Application-Layer NestJS kernel module composing:
+ * - `@stardustsorcery/nestjs-lib-common`'s correlation-bound OpenTelemetry {@link LoggingModule},
+ * - HTTP `X-Request-Id` / W3C `traceparent` ingress {@link RequestContextModule} (auto-skipped in headless mode),
+ * - Kubernetes `/livez`, `/readyz`, `/startupz` & `SIGTERM` drain {@link HealthModule} (drain-only in headless mode),
+ * - programmatic graceful shutdown {@link AppLifecycleService}, and
+ * - pre-`init()` declarative bootstrap configuration (`globalPrefix`, `versioning`, `beforeInit`).
  */
 @Module({})
 export class AppCoreModule {
   static forRoot(options: AppCoreModuleOptions = {}): DynamicModule {
     const isGlobal = options.isGlobal ?? true;
+    const optionsHostModule = AppCoreOptionsHostModule.forRoot(options);
+
+    const loggingModule = LoggingModule.forRoot({
+      isGlobal,
+      ...resolveLoggingOptions(options),
+    });
 
     const requestContextModule = RequestContextModule.forRoot({
       isGlobal,
@@ -45,15 +76,20 @@ export class AppCoreModule {
     return {
       module: AppCoreModule,
       ...(isGlobal ? {global: true} : {}),
-      imports: [requestContextModule, healthModule],
-      providers: [
-        {
-          provide: APP_CORE_LOGGER_OPTIONS,
-          useValue: options.logger ?? {},
-        },
-        AppCoreLogger,
+      imports: [
+        optionsHostModule,
+        loggingModule,
+        requestContextModule,
+        healthModule,
       ],
-      exports: [requestContextModule, healthModule, AppCoreLogger],
+      providers: [AppLifecycleService],
+      exports: [
+        optionsHostModule,
+        loggingModule,
+        requestContextModule,
+        healthModule,
+        AppLifecycleService,
+      ],
     };
   }
 
@@ -63,6 +99,13 @@ export class AppCoreModule {
     const isGlobal = asyncOptions.isGlobal ?? true;
     const optionsHostModule =
       AppCoreOptionsHostModule.forRootAsync(asyncOptions);
+
+    const loggingModule = LoggingModule.forRootAsync({
+      isGlobal,
+      imports: [optionsHostModule],
+      inject: [APP_CORE_MODULE_OPTIONS],
+      useFactory: (resolved: AppCoreOptions) => resolveLoggingOptions(resolved),
+    });
 
     const requestContextModule = RequestContextModule.forRootAsync({
       isGlobal,
@@ -85,16 +128,20 @@ export class AppCoreModule {
     return {
       module: AppCoreModule,
       ...(isGlobal ? {global: true} : {}),
-      imports: [optionsHostModule, requestContextModule, healthModule],
-      providers: [
-        {
-          provide: APP_CORE_LOGGER_OPTIONS,
-          inject: [APP_CORE_MODULE_OPTIONS],
-          useFactory: (resolved: AppCoreOptions) => resolved.logger ?? {},
-        },
-        AppCoreLogger,
+      imports: [
+        optionsHostModule,
+        loggingModule,
+        requestContextModule,
+        healthModule,
       ],
-      exports: [requestContextModule, healthModule, AppCoreLogger],
+      providers: [AppLifecycleService],
+      exports: [
+        optionsHostModule,
+        loggingModule,
+        requestContextModule,
+        healthModule,
+        AppLifecycleService,
+      ],
     };
   }
 }

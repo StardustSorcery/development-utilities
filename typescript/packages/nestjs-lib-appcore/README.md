@@ -1,45 +1,54 @@
 # `@stardustsorcery/nestjs-lib-appcore`
 
-プロトコル非依存（REST / tRPC / ワーカー併設 HTTP 等）の NestJS アプリケーション基盤パッケージです。
+Clean Architecture 準拠の 5 カテゴリ（4 レイヤー）命名体系の **L4 `{framework}-lib-appcore`** に位置づく、**App 層（コンポジションルート・`main.ts`・統合テスト）専用の NestJS アプリケーションカーネルパッケージ**です。
 
-- **リクエスト相関コンテキスト（`RequestContextModule`, `RequestContextService`）**: `node:async_hooks` の `AsyncLocalStorage` を基盤に、`x-request-id` のサニタイズ（ログ注入・ヘッダインジェクション防止）・UUID v4 自動採番・`X-Request-Id` レスポンスヘッダ返却・全非同期呼び出しツリーへの `requestId` 伝播を提供します。
-- **相関 ID 自動付与ロガー（`AppCoreLogger`, `formatErrorForLog`）**: NestJS 標準 `ConsoleLogger`（v11 JSON 構造化出力対応）を拡張し、`AsyncLocalStorage` 上の `requestId` を全ログへ自動付与します。
-- **Kubernetes ヘルスプローブ & グレースフルシャットダウン（`HealthModule`, `HealthStateService`）**: `@nestjs/terminus` をベースに Liveness（`/livez`）・Readiness（`/readyz`）・Startup（`/startupz`）プローブと動的 UP / DOWN 制御、OS シグナル受信時のドレイン待機（ドレイン中は `/readyz` のみ `503 shutting_down` に切り替え、`/livez` は `200 OK` を維持）を提供します。
-- **プロトコル横断 HTTP 補助ユーティリティ（`src/http/`）**: NestJS `HttpException` 正規化（`inspectHttpException`）、Express `body-parser` エラー分類（`classifyBodyParserError`）、マウントパス検証・衝突検知（`resolveStaticMountPath`, `claimExpressMountPaths`）を REST / tRPC アダプタ間で共通化します。
-- **統合コアモジュール（`AppCoreModule`）**: 上記基盤を単一の `AppCoreModule.forRoot(...)` / `forRootAsync(...)` で一括構成できます（個別モジュールの単独利用も可能）。
+`usecase` / `infra` 層向けの純粋共通基盤である [`@stardustsorcery/nestjs-lib-common`](../nestjs-lib-common/README.md)（`LoggingModule` + `AsyncLocalStorage<RequestContext>`）を土台に、HTTP 入口相関ミドルウェア・Kubernetes ヘルスプローブ・グレースフルシャットダウン制御・統一ブートストラップランナー（HTTP サーバーおよびポートレス `{ http: false }` ワーカー／ジョブ両対応）、ならびに `./testing` 統合テストハーネスを一元提供します。
+
+- **統合コアモジュール（`AppCoreModule.forRoot` / `forRootAsync`）**:
+  - `LoggingModule`（`nestjs-lib-common` の OpenTelemetry 準拠構造化ロガー・`NestLoggerService`・`RequestContextService`）を自動構成します（独自の `ConsoleLogger` サブクラスは持たずロギングパイプラインを完全一元化）。
+  - `RequestContextModule`: HTTP モード時は Express 最上位フックで `x-request-id` と W3C `traceparent` を検証・解析して `nestjs-lib-common` の `AsyncLocalStorage` へ格納し、`X-Request-Id` 応答ヘッダをエコーします。`{ http: false }` ヘッドレスモード時は安全に no-op となります。
+  - `HealthModule`: HTTP モード時は `@nestjs/terminus` ベースの `/livez`・`/readyz`・`/startupz` をグローバルプレフィックス非依存でマウントして `Symbol.for('@stardustsorcery/nestjs-express-mounts')` に登録し、OS シグナル受信時の Readiness ドレインを制御します。`{ http: false }` ヘッドレスモード時は HTTP ルートを登録せずドレイン状態管理のみを提供します。
+  - アプリケーション構成の宣言的集約: `serviceName`, `globalPrefix`, `globalPrefixOptions`, `versioning`, `beforeInit`, `logging`, `requestContext`, `health` を `AppCoreModule` で一元宣言できます。
+- **プログラマティック終了・ライフサイクル制御（`AppLifecycleService`）**:
+  - `isShuttingDown()` および冪等な **`requestShutdown(reason?: string): Promise<void>`** を提供します。管理用 `/exit` エンドポイントや完了したバッチジョブから生の `process.exit()` を呼ぶことなく、Readiness DOWN 切り替えと全 NestJS シャットダウンフック（`beforeApplicationShutdown` / `onApplicationShutdown`）を経由した安全な終了を実行できます。
+- **統一ブートストラップランナー（`startNestApp`, `createNestApp`, `configureNestApp`）**:
+  - `main.ts` を `void startNestApp(AppModule);` の 1 行に標準化します（`{ bufferLogs: true }`、`NestLoggerService` 自動アタッチ & `flushLogs()`、`enableShutdownHooks()`、`AppLifecycleService` バインド、`globalPrefix` / `versioning` / `beforeInit` 適用、`PORT` リッスン）。
+  - **`{ http: false }` ヘッドレスモード**: `await startNestApp(WorkerModule, { http: false })` により、HTTP ポートを一切開かない `INestApplicationContext`（Kafka コンシューマ・BullMQ ワーカー・単発バッチジョブ等）を同一のロギング・シャットダウンフック・`AppLifecycleService` パイプラインで起動できます。
+- **統合テストハーネス（`@stardustsorcery/nestjs-lib-appcore/testing` — `createNestTestApp`）**:
+  - 本番の `configureNestApp` と完全に同一の初期化パイプライン（既定 `logger: false`、`127.0.0.1:0` エフェメラルポート、`TestingModuleBuilder` オーバーライド対応）でテストアプリを起動し、`{ app, baseUrl, fetch, close }` を返します。`setup-app.ts` の二重管理を完全に排除します。
 
 ## 責務境界（やること・やらないこと）
 
-| やること（`nestjs-lib-appcore` の責務）                                                  | やらないこと（他パッケージ・アプリ層の責務）                                              |
-| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Express ルート層での `x-request-id` 検証・採番・`X-Request-Id` 応答ヘッダ付与            | REST RFC 9457 `application/problem+json` 変換・Zod パイプ（`nestjs-lib-appcore-rest`）    |
-| `AsyncLocalStorage` によるプロトコル横断リクエストコンテキスト伝播（CLI / ジョブ対応含） | OpenAPI / Swagger ドキュメント生成（`nestjs-lib-appcore-rest`）                           |
-| `requestId` 自動付与の NestJS `LoggerService`（`AppCoreLogger`）                         | tRPC ルーターマウント・`TRPCError` 変換（`lib-trpc` / `nestjs-lib-appcore-trpc`）         |
-| Kubernetes `/livez`・`/readyz`・`/startupz` プローブとシャットダウンドレイン制御         | 認証・認可（JWT / RBAC）や DB・キャッシュ等の具体的な接続実装（各アプリケーションコード） |
-| NestJS `HttpException` / `body-parser` エラーのトランスポート中立な構造解析              | アプリケーション固有のビジネスエラー定義                                                  |
+| やること（`nestjs-lib-appcore` の責務）                                                                       | やらないこと（他パッケージ・アプリ層の責務）                                                                   |
+| ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `AppCoreModule` による `LoggingModule` + `RequestContextModule` + `HealthModule` + `AppLifecycleService` 統合 | `usecase` / `infra` / `presentation` 層からの被参照（それらの層は `nestjs-lib-common` や各 `stack` を使用）    |
+| HTTP 入口での `x-request-id` & W3C `traceparent` 抽出と `X-Request-Id` 応答ヘッダ付与                         | REST RFC 9457 `application/problem+json`・Zod パイプ・Swagger 生成（`nestjs-lib-rest` の責務）                 |
+| Kubernetes `/livez`・`/readyz`・`/startupz` プローブ・`SIGTERM` ドレイン・`requestShutdown()` 制御            | tRPC クライアント／サーバーマウント（`nestjs-lib-trpc/client`・`nestjs-lib-trpc/server` の責務）               |
+| `startNestApp` / `createNestApp` / `configureNestApp`（HTTP & `{ http: false }`）および `./testing` の提供    | `@stardustsorcery/lib-common` / `@stardustsorcery/nestjs-lib-common` シンボルの再エクスポート（`export *` 無） |
 
 ## インストール
 
 ```bash
-pnpm add @stardustsorcery/nestjs-lib-appcore @stardustsorcery/lib-common @nestjs/terminus
+pnpm add @stardustsorcery/nestjs-lib-appcore @stardustsorcery/nestjs-lib-common @stardustsorcery/lib-common @nestjs/terminus
 ```
 
-Peer dependencies: `@stardustsorcery/lib-common`（`^1.0.0`）, `@nestjs/common`（`^11.0.0 || ^12.0.0`）, `@nestjs/core`（`^11.0.0 || ^12.0.0`）, `@nestjs/terminus`（`^11.0.0 || ^12.0.0`）, `reflect-metadata`（`^0.2.0`）, `express`（`^4.18.0 || ^5.0.0`, optional）
+- 必須 `peerDependencies`: `@stardustsorcery/lib-common`, `@stardustsorcery/nestjs-lib-common`, `@nestjs/common`, `@nestjs/core`, `@nestjs/terminus`, `reflect-metadata`
+- 任意 `peerDependencies`（`peerDependenciesMeta` `optional: true`）:
+  - HTTP モード利用時: `express`
+  - `./testing` 利用時: `@nestjs/testing`
 
-> アプリケーションコードで `BaseError` サブクラスや相関 ID ユーティリティを利用する場合は [`@stardustsorcery/lib-common`](../lib-common/README.md) から直接 import し、`lib-common` の構造化ロガー（OpenTelemetry Logs Data Model NDJSON 等）を NestJS DI へ統合したい場合は [`@stardustsorcery/nestjs-lib-common`](../nestjs-lib-common/README.md) を併用できます。
+## クイックスタート
 
-## クイックスタート（`AppCoreModule`）
+### 1. 標準 HTTP API アプリケーション（`AppCoreModule` + `startNestApp`）
 
 ```ts
-import {Injectable, Logger, Module} from '@nestjs/common';
-import {NestFactory} from '@nestjs/core';
+// app.module.ts
+import {Injectable, Module} from '@nestjs/common';
 import {
-  AppCoreLogger,
   AppCoreModule,
   HealthIndicatorService,
-  HealthStateService,
-  RequestContextService,
 } from '@stardustsorcery/nestjs-lib-appcore';
+import {RestModule, setupSwagger} from '@stardustsorcery/nestjs-lib-rest';
 
 @Injectable()
 export class DatabaseHealthIndicator {
@@ -52,81 +61,128 @@ export class DatabaseHealthIndicator {
   }
 }
 
-@Injectable()
-export class MaintenanceCoordinator {
-  private readonly logger = new Logger(MaintenanceCoordinator.name);
-
-  constructor(
-    private readonly healthState: HealthStateService,
-    private readonly requestContext: RequestContextService,
-  ) {}
-
-  enterMaintenance(): void {
-    this.logger.warn(
-      `Entering maintenance (req=${this.requestContext.getRequestId() ?? 'system'})`,
-    );
-    // /readyz が 503 を返し k8s Service の転送対象から切り離される（/livez は 200 OK を維持）
-    this.healthState.setReadinessDown('maintenance-mode');
-  }
-}
-
 @Module({
   imports: [
     AppCoreModule.forRoot({
+      serviceName: 'order-api',
+      globalPrefix: 'api',
+      beforeInit: app => {
+        setupSwagger(app, {
+          title: 'Order API',
+          version: '1.0.0',
+        });
+      },
       health: {
         gracefulShutdownTimeoutMs: 5000,
         readinessIndicators: {
           useFactory: (db: DatabaseHealthIndicator) => [() => db.check()],
           inject: [DatabaseHealthIndicator],
         },
+        extraProviders: [DatabaseHealthIndicator],
       },
     }),
+    RestModule.forRoot(),
   ],
-  providers: [DatabaseHealthIndicator, MaintenanceCoordinator],
 })
 export class AppModule {}
 
-async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, {bufferLogs: true});
-  app.useLogger(app.get(AppCoreLogger));
-  app.enableShutdownHooks();
-  app.setGlobalPrefix('api');
-  await app.listen(3000);
-}
+// main.ts
+import {startNestApp} from '@stardustsorcery/nestjs-lib-appcore';
+import {AppModule} from './app.module.js';
+
+void startNestApp(AppModule);
 ```
 
-## 個別機能の詳細
+### 2. ポートレス ヘッドレスワーカー / バッチジョブ（`{ http: false }` + `AppLifecycleService`）
 
-### 1. リクエスト相関コンテキスト（`RequestContextModule`, `RequestContextService`）
+```ts
+import {Injectable, Module} from '@nestjs/common';
+import type {Logger} from '@stardustsorcery/lib-common';
+import {
+  AppCoreModule,
+  AppLifecycleService,
+  startNestApp,
+} from '@stardustsorcery/nestjs-lib-appcore';
+import {
+  InjectLogger,
+  RequestContextService,
+} from '@stardustsorcery/nestjs-lib-common';
 
-- **`app.setGlobalPrefix('api')` 非依存 & `express.json()` ストリーム安全性**: `ExpressAdapter` の最上位リクエストフック（既存の `onRequestHook` がある場合はチェーン実行）で `AsyncLocalStorage` を開始し、`AsyncResource` で `req` / `res` の `EventEmitter` をバインドするため、REST（`/api/*`）・tRPC（`/trpc/*`）・ヘルスプローブ・`404`・JSON ボディストリーム受信後のハンドラすべてで同一の `requestId` が維持されます。
-- **インジェクション耐性**: 受信 `x-request-id` は `^[A-Za-z0-9._:-]{1,128}$`（`maxRequestIdLength` 変更可）を満たす場合のみ採用され、未指定・空白・改行／制御文字混入・長大ヘッダは安全に破棄して新しい UUID v4 を採番し、`X-Request-Id` レスポンスヘッダへエコーします。
-- **非 HTTP タスク対応**: バッチ・CLI・メッセージコンシューマでは `requestContextService.run({ requestId: '...' }, async () => { ... })`（または関数 `runWithRequestContext`）で同じコンテキストを開始できます。
+@Injectable()
+class NightlyBatchRunner {
+  constructor(
+    @InjectLogger() private readonly logger: Logger,
+    private readonly requestContext: RequestContextService,
+    private readonly lifecycle: AppLifecycleService,
+  ) {}
 
-### 2. 構造化ロガー（`AppCoreLogger`）
+  async execute(): Promise<void> {
+    await this.requestContext.run({requestId: 'job-nightly-001'}, async () => {
+      this.logger.info('Running nightly batch');
+    });
+    // 全 OnApplicationShutdown フックを経由して安全にクローズ
+    await this.lifecycle.requestShutdown('batch-completed');
+  }
+}
 
-- `NODE_ENV === 'production'` 時は既定で 1 行 JSON 出力（`json: true`）、開発・テスト時はテキスト出力（標準 `ConsoleLoggerOptions` で設定可）として動作します。
-- `app.useLogger(app.get(AppCoreLogger))` を設定すると、アプリ内のすべての `new Logger(MyService.name)` 出力に `requestId` が自動付与されます。
+@Module({
+  imports: [AppCoreModule.forRoot({serviceName: 'nightly-batch'})],
+  providers: [NightlyBatchRunner],
+})
+class BatchModule {}
 
-### 3. Kubernetes Liveness / Readiness / Startup プローブ（`HealthModule`, `HealthStateService`）
+const ctx = await startNestApp(BatchModule, {http: false});
+await ctx.get(NightlyBatchRunner).execute();
+```
 
-- **グローバルプレフィックス非依存・Swagger 非汚染・REST 例外フィルタ非干渉**: Express アダプタへ直接ルート（既定 `/livez`・`/readyz`・`/startupz`、`startupPath: false` で Startup 無効化可）を登録するため、`app.setGlobalPrefix('api')` や公開 OpenAPI ドキュメント、REST 用グローバル `APP_FILTER`（RFC 9457 `application/problem+json`）の影響を受けません。
-- **Kubernetes 準拠のシャットダウンドレイン**: OS シグナル受信時（`BeforeApplicationShutdown`）、即座に `HealthStateService.isReadinessUp()` を `false`・`/readyz` を `503 (shutting_down)` に切り替えつつ、**`/livez` は `200 OK` を維持**したまま `gracefulShutdownTimeoutMs` 待機します。プログラム的な `await app.close()`（OS シグナルなし）では待機をスキップするため、テスト実行を遅延させません。
-- **注意（Liveness 設計原則）**: `livenessIndicators` に DB・外部 API 等のネットワーク依存チェックを登録しないでください（一時的な下流障害で全 Pod が再起動ループに陥ります）。外部依存の接続確認は必ず `readinessIndicators` に登録してください。
+### 3. E2E / 統合テストハーネス（`@stardustsorcery/nestjs-lib-appcore/testing`）
+
+```ts
+import {Test} from '@nestjs/testing';
+import {createNestTestApp} from '@stardustsorcery/nestjs-lib-appcore/testing';
+import {afterEach, describe, expect, it} from 'vitest';
+import {AppModule} from './app.module.js';
+
+describe('Order API E2E', () => {
+  let closeApp: (() => Promise<void>) | undefined;
+
+  afterEach(async () => {
+    if (closeApp !== undefined) {
+      await closeApp();
+      closeApp = undefined;
+    }
+  });
+
+  it('serves /livez and /api endpoints with identical bootstrap configuration', async () => {
+    const builder = Test.createTestingModule({imports: [AppModule]});
+    const testApp = await createNestTestApp(builder);
+    closeApp = testApp.close;
+
+    const livez = await testApp.fetch('/livez');
+    expect(livez.status).toBe(200);
+    expect(livez.headers.get('x-request-id')).toBeTruthy();
+  });
+});
+```
 
 ## 主なエクスポート一覧
 
-| シンボル                                                                                     | 用途                                                                                                                                                                    |
-| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AppCoreModule` / `AppCoreOptions` / `AppCoreModuleOptions` / `AppCoreModuleAsyncOptions`    | `RequestContextModule` + `HealthModule` + `AppCoreLogger` の統合動的モジュール                                                                                          |
-| `RequestContextModule` / `RequestContextService` / `RequestContextOptions`                   | `AsyncLocalStorage` リクエストコンテキストと `X-Request-Id` 検証・応答ヘッダ付与                                                                                        |
-| `getRequestContext` / `getRequestId` / `runWithRequestContext`                               | DI なしでも現在の `RequestContext` / `requestId` を参照・開始できる関数群                                                                                               |
-| `ensureHttpRequestContext` / `runInHttpRequestContext`                                       | 下流 HTTP アダプタ（REST / tRPC）でのリクエストコンテキスト保証・実行ヘルパー                                                                                           |
-| `RESPONSE_REQUEST_ID_HEADER`                                                                 | HTTP レスポンスへ相関 ID をエコーする際の標準ヘッダ名定数（`'X-Request-Id'`）                                                                                           |
-| `REQUEST_ID_HEADER` / `resolveRequestId` / `RequestContext` 等（`1.x` 互換限定エクスポート） | `RequestContextService` シグネチャと直結する `lib-common` 相関 ID 型・関数の限定再エクスポート（新規コードでは `@stardustsorcery/lib-common` からの直接 import を推奨） |
-| `AppCoreLogger` / `AppCoreLoggerOptions` / `formatErrorForLog`                               | `requestId` 自動付与対応の NestJS `ConsoleLogger` 拡張ロガーと例外ログ整形関数                                                                                          |
-| `HealthModule` / `HealthStateService` / `HealthOptions` 等                                   | `/livez`・`/readyz`・`/startupz` プローブと動的ヘルス状態・ドレイン制御                                                                                                 |
-| `inspectHttpException` / `isTerminusHealthCheckResult` / `isTerminusHealthCheckException`    | NestJS `HttpException` のトランスポート中立構造解析と Terminus `503` 応答判定                                                                                           |
-| `classifyBodyParserError` / `formatRetryAfterHeader`                                         | Express `body-parser` エラー分類と `Retry-After` ヘッダ値整形                                                                                                           |
-| `resolveStaticMountPath` / `claimExpressMountPaths`                                          | Express 静的マウントパス検証と同一インスタンス上のパス衝突検知                                                                                                          |
-| `HealthCheckService` / `HealthIndicatorService` / `HealthCheckResult` 等                     | `@nestjs/terminus` の主要サービス・型定義の再エクスポート                                                                                                               |
+### `@stardustsorcery/nestjs-lib-appcore`（`.`）
+
+| シンボル                                                                 | 用途                                                                                                                  |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `AppCoreModule` / `APP_CORE_MODULE_OPTIONS`                              | `LoggingModule` + `RequestContextModule` + `HealthModule` + `AppLifecycleService` を統合構成する動的モジュール        |
+| `AppLifecycleService`                                                    | `isShuttingDown()` およびグレースフル終了 `requestShutdown(reason?)` を提供する DI サービス                           |
+| `startNestApp` / `createNestApp` / `configureNestApp`                    | HTTP モードおよび `{ http: false }` ヘッドレスモード両対応の統一ブートストラップ・初期化ランナー                      |
+| `RequestContextModule` / `REQUEST_CONTEXT_MODULE_OPTIONS`                | HTTP `x-request-id` & W3C `traceparent` 抽出・`X-Request-Id`（`RESPONSE_REQUEST_ID_HEADER`）応答ヘッダ付与モジュール  |
+| `ensureHttpRequestContext` / `runInHttpRequestContext`                   | HTTP リクエスト／レスポンスから `RequestContext` を解決して `nestjs-lib-common` の `AsyncLocalStorage` で実行する補助 |
+| `HealthModule` / `HealthStateService` / `HEALTH_MODULE_OPTIONS`          | `/livez`・`/readyz`・`/startupz` プローブ、Express マウントパス登録、動的 UP/DOWN 状態・`SIGTERM` ドレイン制御        |
+| `HealthCheckService` / `HealthIndicatorService` / `HealthCheckResult` 等 | `@nestjs/terminus` の主要ヘルスチェックサービス・型定義                                                               |
+| `AppCoreOptions` / `StartNestAppOptions` / `CreateNestAppOptions` 等     | `AppCoreModule` および各ブートストラップランナーの構成オプション型                                                    |
+
+### `@stardustsorcery/nestjs-lib-appcore/testing`（`./testing`）
+
+| シンボル                                                      | 用途                                                                                                                       |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `createNestTestApp`                                           | ルートモジュールまたは `TestingModuleBuilder` から `configureNestApp` 適用済みのエフェメラル HTTP テスト環境を起動する関数 |
+| `NestTestApp` / `CreateNestTestAppOptions` / `NestTestTarget` | `{ app, baseUrl, fetch, close }` 戻り値型およびテストアプリ起動オプション型                                                |

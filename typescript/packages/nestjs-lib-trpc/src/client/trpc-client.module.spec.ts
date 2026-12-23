@@ -21,7 +21,7 @@ import {
   resolveClientInjectionToken,
   type NestTrpcClientOptions,
   type TrpcClientOptionsFactory,
-} from '../index.js';
+} from './index.js';
 
 interface ServiceCtx {
   readonly requestId?: string;

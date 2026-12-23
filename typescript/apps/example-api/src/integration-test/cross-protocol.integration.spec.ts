@@ -21,7 +21,7 @@ import {
   PROBLEM_JSON_CONTENT_TYPE,
   type ProblemDetails,
   type ValidationProblemDetails,
-} from '@stardustsorcery/nestjs-lib-appcore-rest';
+} from '@stardustsorcery/nestjs-lib-rest';
 import request from 'supertest';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import type {

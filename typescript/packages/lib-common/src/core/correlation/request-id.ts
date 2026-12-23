@@ -1,7 +1,15 @@
+import {isValidSpanId, isValidTraceId} from '../logging/serialize.js';
+import type {TraceContext} from '../logging/types.js';
+
 /**
  * Canonical lowercase HTTP / RPC header name carrying the request correlation ID.
  */
 export const REQUEST_ID_HEADER = 'x-request-id' as const;
+
+/**
+ * Canonical lowercase W3C Trace Context header name.
+ */
+export const TRACEPARENT_HEADER = 'traceparent' as const;
 
 /**
  * Default maximum allowed character length for an inbound request ID.
@@ -9,6 +17,8 @@ export const REQUEST_ID_HEADER = 'x-request-id' as const;
 export const DEFAULT_MAX_REQUEST_ID_LENGTH = 128 as const;
 
 const SAFE_REQUEST_ID_CHARSET_PATTERN = /^[A-Za-z0-9._:-]+$/;
+const W3C_TRACEPARENT_PATTERN =
+  /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(?:-(.+))?$/;
 
 interface GlobalWithOptionalCrypto {
   readonly crypto?: {
@@ -17,10 +27,11 @@ interface GlobalWithOptionalCrypto {
 }
 
 /**
- * Transport-agnostic per-request correlation context.
+ * Transport-agnostic per-request / per-execution correlation context.
  */
 export interface RequestContext {
   readonly requestId: string;
+  readonly trace?: TraceContext;
 }
 
 export interface ResolveRequestIdOptions {
@@ -36,9 +47,15 @@ function assertValidMaxLength(maxLength: number): void {
   }
 }
 
-function hasAsciiControlCharacter(value: string): boolean {
+function hasAsciiControlCharacter(
+  value: string,
+  allowHorizontalTab = false,
+): boolean {
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i);
+    if (allowHorizontalTab && code === 0x09) {
+      continue;
+    }
     if (code <= 0x1f || code === 0x7f) {
       return true;
     }
@@ -120,4 +137,73 @@ export function resolveRequestId(
     );
   }
   return generated;
+}
+
+/**
+ * Pure W3C Trace Context Level 1 `traceparent` header parser.
+ *
+ * Validates `version` (`00`..`fe`; `ff` rejected; `00` rejects extra trailing fields),
+ * lowercase non-zero 32-hex `traceId`, lowercase non-zero 16-hex `spanId`, and 2-hex `traceFlags`.
+ * Returns a frozen {@link TraceContext} on valid input or `undefined` when absent or malformed.
+ */
+export function parseW3cTraceparent(
+  header: string | readonly string[] | null | undefined,
+): TraceContext | undefined {
+  if (header === undefined || header === null) {
+    return undefined;
+  }
+
+  let candidate: string | undefined;
+  if (typeof header === 'string') {
+    candidate = header;
+  } else if (header.length === 1 && typeof header[0] === 'string') {
+    candidate = header[0];
+  } else {
+    return undefined;
+  }
+
+  if (hasAsciiControlCharacter(candidate, true)) {
+    return undefined;
+  }
+
+  const trimmed = candidate.replace(/^[ \t]+|[ \t]+$/g, '');
+  const match = W3C_TRACEPARENT_PATTERN.exec(trimmed);
+  if (match === null) {
+    return undefined;
+  }
+
+  const version = match[1];
+  const traceId = match[2];
+  const spanId = match[3];
+  const flagsHex = match[4];
+  const trailing = match[5];
+
+  if (
+    version === undefined ||
+    traceId === undefined ||
+    spanId === undefined ||
+    flagsHex === undefined ||
+    version === 'ff'
+  ) {
+    return undefined;
+  }
+
+  if (version === '00' && trailing !== undefined) {
+    return undefined;
+  }
+
+  if (trailing !== undefined && /[ \t]/.test(trailing)) {
+    return undefined;
+  }
+
+  if (!isValidTraceId(traceId) || !isValidSpanId(spanId)) {
+    return undefined;
+  }
+
+  const traceFlags = Number.parseInt(flagsHex, 16);
+  return Object.freeze({
+    traceId,
+    spanId,
+    traceFlags,
+  });
 }

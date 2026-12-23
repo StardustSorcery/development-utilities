@@ -49,6 +49,11 @@
       "package-name": "@stardustsorcery/nestjs-lib-trpc",
       "component": "ts-nestjs-lib-trpc"
     },
+    "typescript/packages/nestjs-lib-rest": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/nestjs-lib-rest",
+      "component": "ts-nestjs-lib-rest"
+    },
     "typescript/packages/vite-react-lib-trpc": {
       "release-type": "node",
       "package-name": "@stardustsorcery/vite-react-lib-trpc",
@@ -58,16 +63,6 @@
       "release-type": "node",
       "package-name": "@stardustsorcery/nestjs-lib-appcore",
       "component": "ts-nestjs-lib-appcore"
-    },
-    "typescript/packages/nestjs-lib-appcore-rest": {
-      "release-type": "node",
-      "package-name": "@stardustsorcery/nestjs-lib-appcore-rest",
-      "component": "ts-nestjs-lib-appcore-rest"
-    },
-    "typescript/packages/nestjs-lib-appcore-trpc": {
-      "release-type": "node",
-      "package-name": "@stardustsorcery/nestjs-lib-appcore-trpc",
-      "component": "ts-nestjs-lib-appcore-trpc"
     }
   }
 }

@@ -1,6 +1,6 @@
 import {Injectable, Optional} from '@nestjs/common';
 import {ResourceNotFoundError} from '@stardustsorcery/lib-common';
-import {RequestContextService} from '@stardustsorcery/nestjs-lib-appcore';
+import {RequestContextService} from '@stardustsorcery/nestjs-lib-common';
 import {randomUUID} from 'node:crypto';
 import {DuplicateTaskTitleError} from './errors/duplicate-task-title.error.js';
 

@@ -9,6 +9,7 @@ import {
   stubMutation,
   stubQuery,
 } from '@stardustsorcery/lib-trpc';
+import {runWithRequestContext} from '@stardustsorcery/nestjs-lib-common';
 import {
   TRPCClientError,
   httpLink,
@@ -17,15 +18,14 @@ import {
 } from '@trpc/client';
 import {initTRPC} from '@trpc/server';
 import {fetchRequestHandler} from '@trpc/server/adapters/fetch';
-import {AsyncLocalStorage} from 'node:async_hooks';
 import {describe, expect, it} from 'vitest';
 import {z} from 'zod';
-import * as packageExports from '../index.js';
+import * as clientExports from './index.js';
 import {
   createNestTrpcClient,
   extractTrpcClientErrorData,
   validateNestTrpcClientOptions,
-} from '../index.js';
+} from './index.js';
 
 interface UpstreamContext {
   readonly inboundRequestId: string | undefined;
@@ -133,21 +133,19 @@ function createInMemoryTrpcFetch() {
 }
 
 describe('createNestTrpcClient & extractTrpcClientErrorData', () => {
-  it('defaults to unbatched httpLink (batch: false) so concurrent AsyncLocalStorage requests never bleed headers across calls', async () => {
-    const als = new AsyncLocalStorage<{readonly requestId: string}>();
+  it('defaults to unbatched httpLink (batch: false) and auto-propagates ambient RequestContext getRequestId unless resolveRequestId: false', async () => {
     const {customFetch, recordedRequests} = createInMemoryTrpcFetch();
 
     const client = createNestTrpcClient<UpstreamRouter>({
       url: '  http://upstream.internal/trpc  ',
       fetch: customFetch,
-      resolveRequestId: () => als.getStore()?.requestId,
     });
 
     const [tenantA, tenantB] = await Promise.all([
-      als.run({requestId: 'req-tenant-a'}, () =>
+      runWithRequestContext({requestId: 'req-tenant-a'}, () =>
         client.inspectCall.query({label: 'A'}),
       ),
-      als.run({requestId: 'req-tenant-b'}, () =>
+      runWithRequestContext({requestId: 'req-tenant-b'}, () =>
         client.inspectCall.query({label: 'B'}),
       ),
     ]);
@@ -165,6 +163,17 @@ describe('createNestTrpcClient & extractTrpcClientErrorData', () => {
       actorHeader: null,
       customHeader: null,
     });
+
+    const disabledClient = createNestTrpcClient<UpstreamRouter>({
+      url: 'http://upstream.internal/trpc',
+      fetch: customFetch,
+      resolveRequestId: false,
+    });
+    const disabledRes = await runWithRequestContext(
+      {requestId: 'req-should-not-propagate'},
+      () => disabledClient.inspectCall.query({label: 'disabled'}),
+    );
+    expect(disabledRes.inboundRequestId).toBeNull();
   });
 
   it('sanitizes untrusted resolveRequestId values, supports generateFallbackRequestId, and omits header when unconfigured', async () => {
@@ -412,11 +421,11 @@ describe('createNestTrpcClient & extractTrpcClientErrorData', () => {
       });
     }).toThrow(RangeError);
 
-    expect('createNestTrpcClient' in packageExports).toBe(true);
-    expect('TrpcClientModule' in packageExports).toBe(true);
-    expect('BaseError' in packageExports).toBe(false);
-    expect('REQUEST_ID_HEADER' in packageExports).toBe(false);
-    expect('stubQuery' in packageExports).toBe(false);
-    expect('createTRPCClient' in packageExports).toBe(false);
+    expect('createNestTrpcClient' in clientExports).toBe(true);
+    expect('TrpcClientModule' in clientExports).toBe(true);
+    expect('BaseError' in clientExports).toBe(false);
+    expect('REQUEST_ID_HEADER' in clientExports).toBe(false);
+    expect('stubQuery' in clientExports).toBe(false);
+    expect('createTRPCClient' in clientExports).toBe(false);
   });
 });

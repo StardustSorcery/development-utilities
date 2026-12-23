@@ -1,12 +1,16 @@
 import {
-  REQUEST_ID_HEADER,
   generateRequestId,
   sanitizeRequestId,
 } from '@stardustsorcery/lib-common';
 import {
   isStandardTrpcErrorData,
+  mergeTrpcCorrelationHeaders,
+  validateTrpcBatchOptions,
+  validateTrpcClientUrl,
   type StandardTrpcErrorData,
+  type TrpcBatchOptions,
 } from '@stardustsorcery/lib-trpc';
+import {getRequestId} from '@stardustsorcery/nestjs-lib-common';
 import {
   createTRPCClient,
   httpBatchLink,
@@ -22,6 +26,8 @@ import {
 } from '@trpc/client';
 import type {AnyRouter} from '@trpc/server';
 
+export type {TrpcBatchOptions};
+
 /**
  * Per-request / per-batch operation context passed to {@link TrpcClientHeadersResolver}.
  */
@@ -35,20 +41,6 @@ export interface TrpcClientHeaderContext {
 export type TrpcClientHeadersResolver = (
   context: TrpcClientHeaderContext,
 ) => HTTPHeaders | Promise<HTTPHeaders>;
-
-/**
- * Optional limits when outbound HTTP batching (`httpBatchLink`) is explicitly enabled.
- */
-export interface TrpcBatchOptions {
-  /**
-   * Maximum character length of a batched `GET` URL before splitting into a separate batch.
-   */
-  readonly maxURLLength?: number;
-  /**
-   * Maximum number of procedure calls grouped into a single HTTP batch request.
-   */
-  readonly maxItems?: number;
-}
 
 /**
  * Transport options forwarded to `@trpc/client`'s `httpLink` / `httpBatchLink`,
@@ -87,14 +79,18 @@ export type NestTrpcClientUrlOptions<TRouter extends AnyRouter = AnyRouter> = {
    */
   readonly links?: readonly TRPCLink<TRouter>[];
   /**
-   * Optional hook returning the active request correlation ID (e.g. `getRequestId` from
-   * `@stardustsorcery/nestjs-lib-appcore`). Sanitized via `sanitizeRequestId` and injected
-   * as `x-request-id` unless `headers` already specifies `x-request-id` (case-insensitive).
+   * Hook returning the active request correlation ID.
+   *
+   * Defaults to `getRequestId` from `@stardustsorcery/nestjs-lib-common` so active ambient
+   * `RequestContext` IDs propagate automatically across downstream microservice calls.
+   * Pass `false` to disable automatic correlation ID propagation.
+   *
+   * @default getRequestId
    */
-  readonly resolveRequestId?: () => string | undefined;
+  readonly resolveRequestId?: (() => string | undefined) | false;
   /**
    * When `true`, generates a fresh UUID v4 `x-request-id` via `generateRequestId()` whenever
-   * `resolveRequestId` is omitted or returns `undefined` / an invalid value (useful for cron/CLI tasks).
+   * `resolveRequestId` returns `undefined` / an invalid value or is disabled (useful for cron/CLI tasks).
    *
    * @default false
    */
@@ -120,12 +116,6 @@ export interface NestTrpcClientCustomLinksOptions<
  */
 export type NestTrpcClientOptions<TRouter extends AnyRouter = AnyRouter> =
   NestTrpcClientUrlOptions<TRouter> | NestTrpcClientCustomLinksOptions<TRouter>;
-
-interface ValidatedBatchConfig {
-  readonly enabled: boolean;
-  readonly maxURLLength?: number;
-  readonly maxItems?: number;
-}
 
 const TRPC_UNTYPED_CLIENT_SYMBOL = Symbol.for('trpc_untypedClient');
 
@@ -156,159 +146,6 @@ function wrapNestLifecycleSafeClient<TRouter extends AnyRouter>(
   });
 }
 
-function defineHeaderEntry(
-  target: Record<string, string | string[] | undefined>,
-  key: string,
-  value: string | string[],
-): void {
-  Object.defineProperty(target, key, {
-    value,
-    enumerable: true,
-    configurable: true,
-    writable: true,
-  });
-}
-
-function isHeadersIterable(
-  headers: HTTPHeaders,
-): headers is {[Symbol.iterator](): IterableIterator<[string, string]>} {
-  return (
-    Symbol.iterator in headers && typeof headers[Symbol.iterator] === 'function'
-  );
-}
-
-function mergeCorrelationHeader(
-  baseHeaders: HTTPHeaders | undefined,
-  requestId: string | undefined,
-): HTTPHeaders {
-  if (requestId === undefined) {
-    if (baseHeaders === undefined) {
-      return {};
-    }
-    if (isHeadersIterable(baseHeaders)) {
-      return baseHeaders;
-    }
-    const sanitizedCopy: Record<string, string | string[] | undefined> = {};
-    for (const [key, value] of Object.entries(baseHeaders)) {
-      if (value !== undefined) {
-        defineHeaderEntry(sanitizedCopy, key, value);
-      }
-    }
-    return sanitizedCopy;
-  }
-
-  if (baseHeaders === undefined) {
-    return {[REQUEST_ID_HEADER]: requestId};
-  }
-
-  const merged: Record<string, string | string[] | undefined> = {};
-  let hasExplicitRequestId = false;
-
-  if (isHeadersIterable(baseHeaders)) {
-    for (const [key, value] of baseHeaders) {
-      if (key.toLowerCase() === REQUEST_ID_HEADER) {
-        if (value.trim() !== '') {
-          hasExplicitRequestId = true;
-        } else {
-          continue;
-        }
-      }
-      const existing = Object.prototype.hasOwnProperty.call(merged, key)
-        ? merged[key]
-        : undefined;
-      if (existing === undefined) {
-        defineHeaderEntry(merged, key, value);
-      } else if (Array.isArray(existing)) {
-        defineHeaderEntry(merged, key, [...existing, value]);
-      } else {
-        defineHeaderEntry(merged, key, [existing, value]);
-      }
-    }
-  } else {
-    for (const [key, value] of Object.entries(baseHeaders)) {
-      if (value === undefined) {
-        continue;
-      }
-      if (key.toLowerCase() === REQUEST_ID_HEADER) {
-        const hasNonEmptyValue = Array.isArray(value)
-          ? value.some(item => item.trim() !== '')
-          : value.trim() !== '';
-        if (hasNonEmptyValue) {
-          hasExplicitRequestId = true;
-        } else {
-          continue;
-        }
-      }
-      defineHeaderEntry(merged, key, value);
-    }
-  }
-
-  if (!hasExplicitRequestId) {
-    defineHeaderEntry(merged, REQUEST_ID_HEADER, requestId);
-  }
-
-  return merged;
-}
-
-function validateEndpointUrl(url: string | URL): string | URL {
-  if (url instanceof URL) {
-    return url;
-  }
-  if (typeof url !== 'string' || url.trim() === '') {
-    throw new RangeError(
-      'createNestTrpcClient requires "url" to be a non-empty URL string or URL instance.',
-    );
-  }
-  return url.trim();
-}
-
-function validateBatchConfig(
-  batch: boolean | TrpcBatchOptions | undefined,
-): ValidatedBatchConfig {
-  if (batch === undefined || batch === false) {
-    return {enabled: false};
-  }
-  if (batch === true) {
-    return {enabled: true};
-  }
-  const rawBatch: unknown = batch;
-  if (
-    typeof rawBatch !== 'object' ||
-    rawBatch === null ||
-    Array.isArray(rawBatch)
-  ) {
-    throw new RangeError(
-      'createNestTrpcClient "batch" must be a boolean or TrpcBatchOptions object.',
-    );
-  }
-
-  if (
-    batch.maxItems !== undefined &&
-    (!Number.isInteger(batch.maxItems) || batch.maxItems < 1)
-  ) {
-    throw new RangeError(
-      `createNestTrpcClient batch "maxItems" must be a positive integer, received ${String(batch.maxItems)}.`,
-    );
-  }
-
-  if (
-    batch.maxURLLength !== undefined &&
-    (!Number.isInteger(batch.maxURLLength) || batch.maxURLLength < 1)
-  ) {
-    throw new RangeError(
-      `createNestTrpcClient batch "maxURLLength" must be a positive integer, received ${String(batch.maxURLLength)}.`,
-    );
-  }
-
-  return {
-    enabled: true,
-    ...(batch.maxURLLength !== undefined
-      ? {maxURLLength: batch.maxURLLength}
-      : {}),
-    ...(batch.maxItems !== undefined ? {maxItems: batch.maxItems} : {}),
-  };
-}
-
 /**
  * Validates {@link NestTrpcClientOptions} eagerly, throwing {@link RangeError} on invalid configuration.
  */
@@ -325,14 +162,14 @@ export function validateNestTrpcClientOptions<TRouter extends AnyRouter>(
     return;
   }
 
-  validateEndpointUrl(options.url);
-  validateBatchConfig(options.batch);
+  validateTrpcClientUrl(options.url, 'createNestTrpcClient');
+  validateTrpcBatchOptions(options.batch, false, 'createNestTrpcClient');
 }
 
 /**
  * Creates a typed `@trpc/client` v11 {@link TRPCClient} configured for NestJS / Node.js services:
  * - defaults to unbatched `httpLink` (`batch: false`) to isolate concurrent incoming requests & `AsyncLocalStorage` headers,
- * - propagates `x-request-id` correlation headers via `resolveRequestId` / `generateFallbackRequestId` without overwriting explicit headers,
+ * - defaults `resolveRequestId` to `getRequestId` from `@stardustsorcery/nestjs-lib-common` (disable with `resolveRequestId: false`),
  * - supports custom middleware `links`, opt-in `httpBatchLink`, or full custom terminating `links`.
  */
 export function createNestTrpcClient<TRouter extends AnyRouter = AnyRouter>(
@@ -354,8 +191,15 @@ export function createNestTrpcClient<TRouter extends AnyRouter = AnyRouter>(
     );
   }
 
-  const validatedUrl = validateEndpointUrl(options.url);
-  const batchConfig = validateBatchConfig(options.batch);
+  const validatedUrl = validateTrpcClientUrl(
+    options.url,
+    'createNestTrpcClient',
+  );
+  const batchConfig = validateTrpcBatchOptions(
+    options.batch,
+    false,
+    'createNestTrpcClient',
+  );
 
   const rawOptions = options as Record<string, unknown>;
   const transportBase: Record<string, unknown> = {
@@ -372,6 +216,11 @@ export function createNestTrpcClient<TRouter extends AnyRouter = AnyRouter>(
       : {}),
   };
 
+  const requestIdResolver =
+    options.resolveRequestId === false
+      ? undefined
+      : (options.resolveRequestId ?? getRequestId);
+
   const resolveOutboundHeaders = async (
     operations: readonly [Operation, ...Operation[]],
   ): Promise<HTTPHeaders> => {
@@ -379,12 +228,14 @@ export function createNestTrpcClient<TRouter extends AnyRouter = AnyRouter>(
       typeof options.headers === 'function'
         ? await options.headers({operations})
         : options.headers;
-    const requestId =
-      sanitizeRequestId(options.resolveRequestId?.()) ??
-      (options.generateFallbackRequestId === true
-        ? generateRequestId()
-        : undefined);
-    return mergeCorrelationHeader(baseHeaders, requestId);
+    return mergeTrpcCorrelationHeaders(
+      baseHeaders,
+      () =>
+        sanitizeRequestId(requestIdResolver?.()) ??
+        (options.generateFallbackRequestId === true
+          ? generateRequestId()
+          : undefined),
+    );
   };
 
   let terminatingLink: TRPCLink<TRouter>;

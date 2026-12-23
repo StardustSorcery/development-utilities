@@ -6,8 +6,11 @@ import {
 import {
   createLogger,
   type CreateLoggerOptions,
+  type LogContext,
+  type LogResource,
   type Logger,
 } from '@stardustsorcery/lib-common';
+import {getRequestContext} from '../request-context/request-context.service.js';
 import {
   resolveLogLevelFromEnv,
   resolvePresetFromNodeEnv,
@@ -26,6 +29,10 @@ export const LOGGING_MODULE_OPTIONS = Symbol.for(
  */
 export interface LoggingOptions extends CreateLoggerOptions {
   /**
+   * Optional logical service identifier mapped to OpenTelemetry `resource['service.name']`.
+   */
+  readonly serviceName?: string;
+  /**
    * Optional pre-built `@stardustsorcery/lib-common` {@link Logger} instance.
    * When provided, `LoggingModule` uses this instance directly instead of calling `createLogger(...)`.
    */
@@ -41,7 +48,7 @@ export interface LoggingOptions extends CreateLoggerOptions {
 
 export interface LoggingModuleExtras {
   /**
-   * Whether to expose `LOGGER_TOKEN` and `NestLoggerService` in the global NestJS DI scope.
+   * Whether to expose `LOGGER_TOKEN`, `NestLoggerService`, and `RequestContextService` in the global NestJS DI scope.
    *
    * @default true
    */
@@ -50,27 +57,75 @@ export interface LoggingModuleExtras {
   readonly extraProviders?: Provider[];
 }
 
+function resolveLoggerResource(
+  serviceName: string | undefined,
+  resource: LogResource | undefined,
+): LogResource | undefined {
+  if (serviceName === undefined) {
+    return resource;
+  }
+  const trimmed = serviceName.trim();
+  if (trimmed === '') {
+    throw new RangeError('Invalid serviceName: must be a non-empty string.');
+  }
+  return {
+    ...resource,
+    'service.name': trimmed,
+  };
+}
+
 /**
  * Creates a `@stardustsorcery/lib-common` {@link Logger} applying Node.js `process.env` defaults
- * (`NODE_ENV` -> `'local' | 'server'`, `LOG_LEVEL` -> `LogLevel`) for any omitted options.
+ * (`NODE_ENV` -> `'local' | 'server'`, `LOG_LEVEL` -> `LogLevel`), optional `serviceName` (`resource['service.name']`),
+ * and automatic correlation binding to {@link getRequestContext} (`attributes.requestId` & W3C `trace`).
  */
 export function createNestLogger(options?: LoggingOptions): Logger {
   if (options?.logger !== undefined) {
     return options.logger;
   }
 
-  const {logger: _logger, env, ...loggerOptions} = options ?? {};
+  const {
+    logger: _logger,
+    env,
+    serviceName,
+    context: userContext,
+    resource: rawResource,
+    ...loggerOptions
+  } = options ?? {};
   const targetEnv = env ?? process.env;
 
   const level =
     loggerOptions.level ?? resolveLogLevelFromEnv(targetEnv.LOG_LEVEL);
   const preset =
     loggerOptions.preset ?? resolvePresetFromNodeEnv(targetEnv.NODE_ENV);
+  const resource = resolveLoggerResource(serviceName, rawResource);
+
+  const context = (): LogContext | undefined => {
+    const activeRequestContext = getRequestContext();
+    const customContext = userContext?.();
+    if (activeRequestContext === undefined) {
+      return customContext;
+    }
+
+    const ambientAttributes = {requestId: activeRequestContext.requestId};
+    const attributes =
+      customContext?.attributes !== undefined
+        ? {...ambientAttributes, ...customContext.attributes}
+        : ambientAttributes;
+    const trace = customContext?.trace ?? activeRequestContext.trace;
+
+    return {
+      attributes,
+      ...(trace !== undefined ? {trace} : {}),
+    };
+  };
 
   return createLogger({
     ...loggerOptions,
     level,
     preset,
+    ...(resource !== undefined ? {resource} : {}),
+    context,
   });
 }
 

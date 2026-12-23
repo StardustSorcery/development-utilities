@@ -1,0 +1,33 @@
+export type {CreateExpressContextOptions} from '@trpc/server/adapters/express';
+export {
+  HTTP_STATUS_TO_TRPC_CODE,
+  createNestTrpcErrorMapper,
+  createTrpcExpressErrorMiddleware,
+  httpStatusToTrpcCode,
+  mapExpressMiddlewareErrorToTrpcError,
+  mapHttpExceptionToTrpcError,
+  mapNestExceptionToTrpcError,
+  resolveTrpcRetryAfterSeconds,
+  type CreateTrpcExpressErrorMiddlewareOptions,
+  type TrpcExpressErrorRequestLike,
+  type TrpcExpressErrorResponseLike,
+} from './errors/index.js';
+export {
+  DEFAULT_TRPC_MAX_BATCH_SIZE,
+  DEFAULT_TRPC_PATH,
+  TRPC_MODULE_OPTIONS,
+  TrpcModule,
+  resolveTrpcMountPath,
+  validateTrpcOptions,
+  type TrpcContextFactory,
+  type TrpcErrorHandler,
+  type TrpcHandlersFactory,
+  type TrpcHandlersOption,
+  type TrpcModuleAsyncOptions,
+  type TrpcModuleExtraOptions,
+  type TrpcModuleOptions,
+  type TrpcOptions,
+  type TrpcOptionsFactory,
+  type TrpcResponseMetaFn,
+  type ValidatedTrpcConfig,
+} from './module/index.js';
