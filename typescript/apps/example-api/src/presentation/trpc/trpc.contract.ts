@@ -1,7 +1,5 @@
 import {
   createContractTrpc,
-  stubMutation,
-  stubQuery,
   type InferRouterHandlers,
   type InferRouterProcedureHandler,
 } from '@stardustsorcery/lib-trpc';
@@ -44,29 +42,31 @@ const protectedProcedure = t.procedure
   .use(enforceProcedureAuth);
 
 export const metaContractRouter = t.router({
-  whoami: stubQuery(publicProcedure.output(trpcWhoamiSchema)),
+  whoami: publicProcedure.output(trpcWhoamiSchema).query(),
 });
 
 export const tasksContractRouter = t.router({
-  list: stubQuery(
-    publicProcedure.input(listTasksQuerySchema).output(taskListSchema),
-  ),
-  getById: stubQuery(
-    publicProcedure.input(taskIdParamSchema).output(taskSchema),
-  ),
-  create: stubMutation(
-    protectedProcedure.input(createTaskSchema).output(taskSchema),
-  ),
-  update: stubMutation(
-    protectedProcedure.input(updateTaskTrpcInputSchema).output(taskSchema),
-  ),
-  remove: stubMutation(
-    protectedProcedure.input(taskIdParamSchema).output(deleteTaskResultSchema),
-  ),
+  list: publicProcedure
+    .input(listTasksQuerySchema)
+    .output(taskListSchema)
+    .query(),
+  getById: publicProcedure.input(taskIdParamSchema).output(taskSchema).query(),
+  create: protectedProcedure
+    .input(createTaskSchema)
+    .output(taskSchema)
+    .mutation(),
+  update: protectedProcedure
+    .input(updateTaskTrpcInputSchema)
+    .output(taskSchema)
+    .mutation(),
+  remove: protectedProcedure
+    .input(taskIdParamSchema)
+    .output(deleteTaskResultSchema)
+    .mutation(),
 });
 
 export const appContractRouter = t.router({
-  ping: stubQuery(publicProcedure.output(trpcPingOutputSchema)),
+  ping: publicProcedure.output(trpcPingOutputSchema).query(),
   meta: metaContractRouter,
   tasks: tasksContractRouter,
 });
