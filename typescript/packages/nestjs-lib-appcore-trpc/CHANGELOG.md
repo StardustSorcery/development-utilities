@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/StardustSorcery/development-utilities/compare/ts-nestjs-lib-appcore-trpc-v1.1.0...ts-nestjs-lib-appcore-trpc-v1.2.0) (2026-12-26)
+
+
+### Features
+
+* **tsconfig:** add ${configDir} defaults and build presets ([#42](https://github.com/StardustSorcery/development-utilities/issues/42)) ([bafe9cb](https://github.com/StardustSorcery/development-utilities/commit/bafe9cb9a145cda0a0652b0919172d2d553f3f40))
+
 ## [1.1.0](https://github.com/StardustSorcery/development-utilities/compare/ts-nestjs-lib-appcore-trpc-v1.0.0...ts-nestjs-lib-appcore-trpc-v1.1.0) (2026-12-16)
 
 
