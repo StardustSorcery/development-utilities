@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/vite-react-lib-common",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Vite + React adapter for @stardustsorcery/lib-common structured logging: React Context/hook integration, ErrorBoundary & createRoot error handlers, and import.meta.env configuration boundary",
   "keywords": [
     "react",
