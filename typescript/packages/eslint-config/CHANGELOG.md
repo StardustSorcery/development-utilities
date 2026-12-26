@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/StardustSorcery/development-utilities/compare/ts-eslint-config-v1.0.0...ts-eslint-config-v1.1.0) (2026-12-26)
+
+
+### Features
+
+* **eslint-config:** allow declare namespace declarations ([#57](https://github.com/StardustSorcery/development-utilities/issues/57)) ([1bba746](https://github.com/StardustSorcery/development-utilities/commit/1bba746f242648a5aa2ae7c3115b6e3e31aab0f9))
+
 ## [1.0.0](https://github.com/StardustSorcery/development-utilities/compare/ts-eslint-config-v0.3.0...ts-eslint-config-v1.0.0) (2026-12-15)
 
 
