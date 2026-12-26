@@ -113,7 +113,10 @@ export function expectTrpcClientError(
 } {
   expect(error).toBeInstanceOf(TRPCClientError);
   const clientError = error as TRPCClientError<AppContractRouter>;
-  const data = clientError.data as unknown as StandardTrpcErrorData;
+  const data: StandardTrpcErrorData | null | undefined = clientError.data;
+  if (data === undefined || data === null) {
+    throw new Error('Expected TRPCClientError.data to be defined');
+  }
   expect(data.code).toBe(expectedCode);
   expect(data.httpStatus).toBe(expectedHttpStatus);
   expect(data.stack).toBeUndefined();

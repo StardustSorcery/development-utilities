@@ -3,10 +3,10 @@
 フレームワーク非依存・HTTP アダプタ非依存の tRPC v11 スタブ契約ルーター・ハンドラ注入・エラーマッピング／安全エラー整形パッケージです。
 
 - **やること**:
-  1. 契約（入出力スキーマ・`.meta()`・カスタム middleware・ルーター構造）とサーバー実装の分離（`stubQuery`, `stubMutation`, `InferRouterHandlers`, `InferRouterProcedureHandler`, `bindHandlerMethod`, `implementRouter`）。
+  1. 契約（入出力スキーマ・`.meta()`・カスタム middleware・ルーター構造）の安全な初期化（`createContractTrpc` — `allowOutsideOfServer: true`・`isDev: false`・`createTrpcErrorFormatter()` を既定適用）、**手動型注釈ゼロでポータブルな `.d.ts` を出力できる引数なし `.query()` / `.mutation()` 契約終端ビルダー**（および後方互換 `stubQuery`, `stubMutation`、明示型注釈エイリアス `ContractQuery`, `ContractMutation`）、ならびにサーバー実装との分離（`InferRouterHandlers`, `InferRouterProcedureHandler`, `bindHandlerMethod`, `implementRouter`）。
   2. `@stardustsorcery/lib-common` のセマンティック例外（`BaseError` 12 カテゴリ）から `TRPCError` への決定論的マッピング（`toTrpcError`, `isServerTrpcErrorCode`）およびフレームワーク例外拡張用の `mapError` / `createMappedTrpcError`。
   3. 5xx 内部エラーメッセージとスタックトレースの漏洩を既定で防止し、`appCode`・`requestId`・`retryable`・`retryAfterSeconds`・構造化 `errors: ValidationIssue[]` を付与する `createTrpcErrorFormatter` と、クライアント境界等での構造検証用型ガード `isStandardTrpcErrorData`。
-- **やらないこと**: `@stardustsorcery/lib-common` シンボルの再エクスポート（`export *` 無）、NestJS DI・NestJS `HttpException` 変換・Express ミドルウェアマウント（`@stardustsorcery/nestjs-lib-appcore-trpc` の責務）、フレームワーク別 tRPC クライアント統合（`@stardustsorcery/nestjs-lib-trpc` / `@stardustsorcery/vite-react-lib-trpc` の責務）、`@trpc/server` 標準 API（`initTRPC`, `mergeRouters` 等）の再実装。
+- **やらないこと**: `@stardustsorcery/lib-common` や `@trpc/server` シンボルの再エクスポート（`export *` 無）、NestJS DI・NestJS `HttpException` 変換・Express ミドルウェアマウント（`@stardustsorcery/nestjs-lib-appcore-trpc` の責務）、フレームワーク別 tRPC クライアント統合（`@stardustsorcery/nestjs-lib-trpc` / `@stardustsorcery/vite-react-lib-trpc` の責務）。
 
 ## インストール
 
@@ -20,31 +20,30 @@ Peer dependencies: `@stardustsorcery/lib-common`（`^1.0.0`）, `@trpc/server`�
 
 ## 提供機能
 
-### 1. スタブ契約ルーター定義とハンドラ注入（`stubQuery`, `stubMutation`, `implementRouter`）
+### 1. 型注釈ゼロのポータブル契約ルーター定義とハンドラ注入（`createContractTrpc`, `implementRouter`）
 
-`stubQuery` / `stubMutation` を使うことで、`.input(...)` に `.default(...)`・`z.coerce`・`.transform(...)` を含むスキーマ（REST と共有するクエリ・作成 DTO スキーマ等）を渡しても、**クライアント側には変換前入力型（`z.input`）、サーバーハンドラ側にはパース済み出力型（`z.output`）および middleware 拡張後の `ctx` 型**が正確に推論されます。
+`createContractTrpc()`（または `createContractTrpc<TContext, TMeta>(options?)`）を使うことで、以下が自動的に適用されます：
+
+- **安全な契約初期化**: `allowOutsideOfServer: true`（ブラウザ等の非サーバー環境での契約モジュール評価許可）、`isDev: false`、および `errorFormatter: createTrpcErrorFormatter()`（ルーターの `$types.errorShape` への `StandardTrpcErrorShape` 焼き込み）を 1 行で適用します。
+- **手動型注釈ゼロの `.d.ts` ポータビリティ（`TS2742` / `TS2883` 回避）**: `t.procedure....query()` / `.mutation()`（引数なし終端）および `t.router(...)` / `t.mergeRouters(...)` は `@stardustsorcery/lib-trpc` ルートから公開される名前付きインターフェース（`ContractRouter`, `ContractQueryProcedure`, `ContractMutationProcedure`, `ContractRootTypes`）を返します。`"declaration": true` で外部公開される契約パッケージでも `ReturnType<typeof stubQuery<...>>` 等の手動型注釈が一切不要になり、出力 `.d.ts` に `@trpc/server` 内部チャンクや `.pnpm` パスが漏洩しないため、`@trpc/server` を直接依存に持たないフロントエンド／クライアントパッケージからも `createTRPCClient<AppRouter>(...)` をそのまま型安全に利用できます。
+- **`z.input` / `z.output` 分離と `.output()` 省略時の `undefined` / `void` 推論**: `.input(...)` に `.default(...)`・`z.coerce`・`.transform(...)` を含むスキーマを渡しても、**クライアント側には変換前入力型（`z.input`）、サーバーハンドラ側にはパース済み出力型（`z.output`）および middleware 拡張後の `ctx` 型**が推論されます。また `.output(...)` を省略したプロシージャは、クライアント側では `Promise<undefined>`（`Promise<never>` にならない）、サーバーハンドラ側では戻り値 `void` として自然に実装できます。
 
 ```ts
 import {
   bindHandlerMethod,
-  createTrpcErrorFormatter,
+  createContractTrpc,
   implementRouter,
-  stubMutation,
-  stubQuery,
   type InferRouterHandlers,
   type InferRouterProcedureHandler,
 } from '@stardustsorcery/lib-trpc';
-import {initTRPC} from '@trpc/server';
 import {z} from 'zod';
 
 interface RequestContext {
   readonly requestId: string;
 }
 
-const t = initTRPC.context<RequestContext>().create({
-  allowOutsideOfServer: true,
-  errorFormatter: createTrpcErrorFormatter<RequestContext>(),
-});
+// 引数なし `createContractTrpc()` も可（TContext / TMeta は任意指定）
+const t = createContractTrpc<RequestContext>();
 
 const createItemSchema = z.object({
   name: z.string().trim().min(1),
@@ -56,14 +55,13 @@ const itemSchema = z.object({
   status: z.enum(['todo', 'done']),
 });
 
-// 1. 契約ルーター定義（クライアント側は `import type { AppRouter }` で型共有）
+// 1. 契約ルーター定義（手動型注釈不要・`@trpc/server` 直接インポート不要）
 export const appContractRouter = t.router({
-  ping: stubQuery(t.procedure.output(z.object({ok: z.literal(true)}))),
-  items: t.router({
-    create: stubMutation(
-      t.procedure.input(createItemSchema).output(itemSchema),
-    ),
-  }),
+  ping: t.procedure.output(z.object({ok: z.literal(true)})).query(),
+  items: {
+    create: t.procedure.input(createItemSchema).output(itemSchema).mutation(),
+    remove: t.procedure.input(z.object({id: z.uuid()})).mutation(),
+  },
 });
 
 export type AppRouter = typeof appContractRouter;
@@ -91,9 +89,17 @@ export const implementedRouter = implementRouter(appContractRouter, {
       name: input.name,
       status: input.status,
     }),
+    remove: () => {
+      // `.output(...)` 省略時はサーバー側 `void`・クライアント側 `Promise<undefined>`
+    },
   },
 });
 ```
+
+> **明示型注釈エイリアス & 後方互換ヘルパー**:
+>
+> - `--isolatedDeclarations` 環境等で変数へ明示型注釈を付与したい場合は、簡潔な型エイリアス `ContractQuery<TInput, TOutput, TParsedInput?, THandlerOutput?>` / `ContractMutation<...>` および `ContractRouter<TRecord, TRoot?>` を利用できます。
+> - 生の `initTRPC.create(...)` の `TRPCProcedureBuilder` に対しても、従来どおり `stubQuery(builder)` / `stubMutation(builder)`（戻り値は `ContractQueryProcedure` / `ContractMutationProcedure`）をそのまま利用できます。
 
 ### 2. 自動エラー変換・安全なエラーフォーマッタ・型ガード（`toTrpcError`, `createTrpcErrorFormatter`, `isStandardTrpcErrorData`）
 
@@ -109,15 +115,19 @@ export const implementedRouter = implementRouter(appContractRouter, {
 
 ## 主なエクスポート一覧
 
-| シンボル                                                    | 用途                                                                                                             |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `stubQuery` / `stubMutation`                                | パース済み `z.output` 型と middleware `ctx` 型を保持する契約専用スタブプロシージャ定義関数                       |
-| `implementRouter` / `ImplementRouterOptions`                | スタブ契約ルーターへサーバーハンドラ実装と自動例外変換・エラー整形を注入する関数・設定型                         |
-| `bindHandlerMethod`                                         | 分割サービスクラスのメソッドを `this` 束縛を維持したままハンドラとして渡すヘルパー関数                           |
-| `InferRouterHandlers` / `InferRouterProcedureHandler`       | 契約ルーター全体またはドット区切りパス指定のプロシージャハンドラ型推論ユーティリティ                             |
-| `createTrpcErrorFormatter` / `formatStandardTrpcErrorShape` | 5xx 秘匿化・相関 `requestId`・構造化 `ValidationIssue[]` 付与を行う tRPC v11 `errorFormatter` 生成・整形         |
-| `StandardTrpcErrorData` / `StandardTrpcErrorShape`          | `createTrpcErrorFormatter` が出力する標準 `data` ペイロード型およびワイヤーエラー形状型                          |
-| `isStandardTrpcErrorData`                                   | 任意の値が `StandardTrpcErrorData` 構造を満たすかを判定する実行時型ガード                                        |
-| `isServerTrpcErrorCode`                                     | `TRPC_ERROR_CODE_KEY` が 5xx 系サーバーエラーコードかどうかを判定する関数                                        |
-| `toTrpcError` / `createMappedTrpcError` / `TrpcErrorMapper` | `BaseError` -> `TRPCError` 決定論的変換およびフレームワーク例外用のメタデータ付き `TRPCError` 生成ユーティリティ |
-| `getTrpcErrorMetadata` / `TrpcErrorMetadata`                | `createMappedTrpcError` で付与された公開境界・`appCode`・`retryable` 等のメタデータ取得関数・型                  |
+| シンボル                                                            | 用途                                                                                                             |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `createContractTrpc` / `ContractTrpcOptions` / `ContractTrpcRoot`   | `allowOutsideOfServer: true`・`StandardTrpcErrorShape`・引数なし `.query()` / `.mutation()` を備えた契約初期化   |
+| `ContractRouter` / `ContractRootTypes` / `ContractProcedureBuilder` | 外部公開契約 `.d.ts` のポータビリティを保証する公開ルーター・ルート型・Standard Schema v1 プロシージャビルダー型 |
+| `ContractQueryProcedure` / `ContractMutationProcedure`              | クライアントワイヤー型とサーバーハンドラ用ファントム型（`StubProcedurePhantom`）を兼ね備えた公開プロシージャ型   |
+| `ContractQuery` / `ContractMutation` / `ContractUnsetMarker`        | 明示型注釈（`--isolatedDeclarations` 等）向けの簡潔なプロシージャ型エイリアスおよび未設定スロットマーカー型      |
+| `stubQuery` / `stubMutation`                                        | `ContractProcedureBuilder` および生の `TRPCProcedureBuilder` 双方を受け付ける後方互換スタブ終端ヘルパー関数      |
+| `implementRouter` / `ImplementRouterOptions`                        | スタブ契約ルーターへサーバーハンドラ実装と自動例外変換・エラー整形を注入する関数・設定型                         |
+| `bindHandlerMethod`                                                 | 分割サービスクラスのメソッドを `this` 束縛を維持したままハンドラとして渡すヘルパー関数                           |
+| `InferRouterHandlers` / `InferRouterProcedureHandler`               | 契約ルーター全体またはドット区切りパス指定のプロシージャハンドラ型推論ユーティリティ                             |
+| `createTrpcErrorFormatter` / `formatStandardTrpcErrorShape`         | 5xx 秘匿化・相関 `requestId`・構造化 `ValidationIssue[]` 付与を行う tRPC v11 `errorFormatter` 生成・整形         |
+| `StandardTrpcErrorData` / `StandardTrpcErrorShape`                  | `createTrpcErrorFormatter` が出力する標準 `data` ペイロード型およびワイヤーエラー形状型                          |
+| `isStandardTrpcErrorData`                                           | 任意の値が `StandardTrpcErrorData` 構造を満たすかを判定する実行時型ガード                                        |
+| `isServerTrpcErrorCode`                                             | `TRPC_ERROR_CODE_KEY` が 5xx 系サーバーエラーコードかどうかを判定する関数                                        |
+| `toTrpcError` / `createMappedTrpcError` / `TrpcErrorMapper`         | `BaseError` -> `TRPCError` 決定論的変換およびフレームワーク例外用のメタデータ付き `TRPCError` 生成ユーティリティ |
+| `getTrpcErrorMetadata` / `TrpcErrorMetadata`                        | `createMappedTrpcError` で付与された公開境界・`appCode`・`retryable` 等のメタデータ取得関数・型                  |
