@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/nestjs-lib-rest",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Composable REST API presentation stack for NestJS: RFC 9457 Problem Details exception filter with multi-stack isolation, Zod request/response validation & decorators, and OpenAPI 3.0 / Swagger integration",
   "keywords": [
     "nestjs",
