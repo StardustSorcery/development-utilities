@@ -21,17 +21,23 @@
   "files": [
     "base.json",
     "library.json",
+    "library.build.json",
     "react.json",
+    "react.build.json",
     "vite-react.json",
     "nestjs.json",
+    "nestjs.build.json",
     "README.md"
   ],
   "exports": {
     "./base.json": "./base.json",
     "./library.json": "./library.json",
+    "./library.build.json": "./library.build.json",
     "./react.json": "./react.json",
+    "./react.build.json": "./react.build.json",
     "./vite-react.json": "./vite-react.json",
     "./nestjs.json": "./nestjs.json",
+    "./nestjs.build.json": "./nestjs.build.json",
     "./package.json": "./package.json"
   }
 }

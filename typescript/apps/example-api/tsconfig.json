@@ -1,9 +1,3 @@
 {
-  "extends": "@stardustsorcery/tsconfig/nestjs.json",
-  "compilerOptions": {
-    "rootDir": "./src",
-    "outDir": "./dist",
-    "types": ["node"]
-  },
-  "include": ["src/**/*.ts"]
+  "extends": "@stardustsorcery/tsconfig/nestjs.json"
 }
