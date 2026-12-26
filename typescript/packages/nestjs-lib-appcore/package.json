@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/nestjs-lib-appcore",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "Unified NestJS application-layer runtime kernel: AppCoreModule, AppLifecycleService, HTTP RequestContext ingress, Kubernetes health probes & drain, unified bootstrap runners (HTTP & headless), and ./testing harness",
   "keywords": [
     "nestjs",
