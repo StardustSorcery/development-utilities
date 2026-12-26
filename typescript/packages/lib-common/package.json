@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/lib-common",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "Framework-agnostic TypeScript common utilities, semantic error taxonomy, and request correlation primitives",
   "keywords": [
     "errors",
