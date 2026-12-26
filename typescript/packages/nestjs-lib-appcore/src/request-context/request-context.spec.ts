@@ -16,24 +16,27 @@ import {
 } from '@nestjs/common';
 import {HttpAdapterHost} from '@nestjs/core';
 import {Test} from '@nestjs/testing';
+import {REQUEST_ID_HEADER} from '@stardustsorcery/lib-common';
+import {
+  RequestContextService,
+  getRequestContext,
+  getRequestId,
+} from '@stardustsorcery/nestjs-lib-common';
 import type {Application, Request, Response} from 'express';
 import request from 'supertest';
 import {describe, expect, it} from 'vitest';
-import {UUID_V4_REGEX} from '../test-utils.test.js';
 import {
-  REQUEST_ID_HEADER,
   RESPONSE_REQUEST_ID_HEADER,
   RequestContextModule,
-  RequestContextService,
   ensureHttpRequestContext,
-  getRequestContext,
-  getRequestId,
   runInHttpRequestContext,
-  runWithRequestContext,
   type HttpRequestLike,
   type RequestContextOptions,
   type RequestContextOptionsFactory,
 } from './index.js';
+
+const UUID_V4_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 @Catch()
 class RequestIdEchoFilter implements ExceptionFilter {
@@ -65,6 +68,7 @@ class SampleItemsController {
     return {
       requestId: this.requestContext.getRequestId(),
       fnRequestId: getRequestId(),
+      trace: getRequestContext()?.trace ?? null,
     };
   }
 
@@ -82,31 +86,8 @@ class SampleItemsController {
   }
 }
 
-describe('RequestContextService & RequestContextModule', () => {
-  it('propagates frozen RequestContext across nested async run() scopes', async () => {
-    const service = new RequestContextService();
-
-    expect(service.getContext()).toBeUndefined();
-    expect(service.getRequestId()).toBeUndefined();
-
-    const outerResult = await service.run(
-      {requestId: 'job-outer-1'},
-      async () => {
-        await Promise.resolve();
-        expect(Object.isFrozen(getRequestContext())).toBe(true);
-        const innerId = runWithRequestContext({requestId: 'job-inner-2'}, () =>
-          service.getRequestId(),
-        );
-        expect(innerId).toBe('job-inner-2');
-        return service.getRequestId();
-      },
-    );
-
-    expect(outerResult).toBe('job-outer-1');
-    expect(getRequestId()).toBeUndefined();
-  });
-
-  it('propagates requestId across prefixed REST GET/POST (body-parser streams), raw Express routes, 404s, and filters while rejecting malformed headers', async () => {
+describe('RequestContextModule (HTTP ingress -> nestjs-lib-common AsyncLocalStorage)', () => {
+  it('propagates requestId and W3C traceparent across prefixed REST GET/POST (body-parser streams), raw Express routes, 404s, and filters while rejecting malformed headers', async () => {
     @Module({})
     class RawRpcMountModule implements OnModuleInit {
       constructor(private readonly httpAdapterHost: HttpAdapterHost) {}
@@ -151,11 +132,20 @@ describe('RequestContextService & RequestContextModule', () => {
       const validGet = await request(httpServer)
         .get('/api/items')
         .set('x-request-id', '  req-client-42:trace_1.0  ')
+        .set(
+          'traceparent',
+          '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+        )
         .expect(200);
       expect(validGet.headers['x-request-id']).toBe('req-client-42:trace_1.0');
       expect(validGet.body).toEqual({
         requestId: 'req-client-42:trace_1.0',
         fnRequestId: 'req-client-42:trace_1.0',
+        trace: {
+          traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+          spanId: '00f067aa0ba902b7',
+          traceFlags: 1,
+        },
       });
 
       const postRes = await request(httpServer)
@@ -219,7 +209,7 @@ describe('RequestContextService & RequestContextModule', () => {
     }
   });
 
-  it('supports forRootAsync (useExisting), trustIncomingHeader=false, standalone runInHttpRequestContext, and validation', async () => {
+  it('supports forRootAsync (useExisting), trustIncomingHeader=false, standalone runInHttpRequestContext, and headless ApplicationContext no-op', async () => {
     @Injectable()
     class CustomOptionsFactory implements RequestContextOptionsFactory {
       createRequestContextOptions(): RequestContextOptions {
@@ -228,7 +218,7 @@ describe('RequestContextService & RequestContextModule', () => {
           trustIncomingHeader: false,
           generateRequestId: () => {
             counter += 1;
-            return `server-gen-${counter}`;
+            return `server-gen-${String(counter)}`;
           },
         };
       }

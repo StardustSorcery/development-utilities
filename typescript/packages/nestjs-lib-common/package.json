@@ -1,10 +1,11 @@
 {
   "name": "@stardustsorcery/nestjs-lib-common",
   "version": "1.0.0",
-  "description": "Transport-agnostic NestJS adapter for @stardustsorcery/lib-common structured logging: LoggerService bridge, DI module, and Node process.env configuration boundary",
+  "description": "Transport-agnostic NestJS common primitives: ambient AsyncLocalStorage RequestContext and OpenTelemetry structured logging DI integration",
   "keywords": [
     "nestjs",
     "logging",
+    "request-context",
     "opentelemetry",
     "structured-logging",
     "typescript"
@@ -51,7 +52,6 @@
   },
   "devDependencies": {
     "@nestjs/common": "catalog:",
-    "@nestjs/core": "catalog:",
     "@nestjs/testing": "catalog:",
     "@stardustsorcery/eslint-config": "workspace:*",
     "@stardustsorcery/lib-common": "workspace:*",

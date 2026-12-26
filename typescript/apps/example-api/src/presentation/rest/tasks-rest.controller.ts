@@ -6,7 +6,7 @@ import {
   ZodParams,
   ZodQuery,
   ZodResponse,
-} from '@stardustsorcery/nestjs-lib-appcore-rest';
+} from '@stardustsorcery/nestjs-lib-rest';
 import {TaskUseCase} from '../../usecase/task.usecase.js';
 import {
   createTaskSchema,

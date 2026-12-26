@@ -1,4 +1,20 @@
 const FORBIDDEN_URL_PATH_CHAR_PATTERN = /[?#\\\s]/;
+const STATIC_URL_PATTERN_TOKEN_REGEX = /[*:{}()]/;
+
+export interface ResolveStaticUrlPathOptions {
+  /**
+   * Whether root `'/'` must be rejected with a {@link RangeError}.
+   *
+   * @default true
+   */
+  readonly disallowRoot?: boolean;
+  /**
+   * Human-readable label included in thrown {@link RangeError} diagnostics.
+   *
+   * @default 'URL path'
+   */
+  readonly label?: string;
+}
 
 function hasAsciiControlCharacter(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
@@ -69,6 +85,30 @@ export function normalizeUrlPath(path?: string, defaultPath = '/'): string {
   return trimmed === ''
     ? normalizedFallback
     : formatValidatedPath(trimmed, 'path');
+}
+
+/**
+ * Normalizes and validates a static URL mount path:
+ * - normalizes slashes and rejects `?`, `#`, `\`, whitespace, and ASCII control chars via {@link normalizeUrlPath},
+ * - rejects root `'/'` by default (`disallowRoot !== false`),
+ * - rejects wildcard and route-parameter pattern tokens (`*`, `:`, `{`, `}`, `(`, `)`).
+ */
+export function resolveStaticUrlPath(
+  path?: string,
+  defaultPath = '/',
+  options?: ResolveStaticUrlPathOptions,
+): string {
+  const normalized = normalizeUrlPath(path, defaultPath);
+  const label = options?.label ?? 'URL path';
+  if ((options?.disallowRoot ?? true) && normalized === '/') {
+    throw new RangeError(`${label} cannot be mounted at root "/".`);
+  }
+  if (STATIC_URL_PATTERN_TOKEN_REGEX.test(normalized)) {
+    throw new RangeError(
+      `${label} "${normalized}" must be a static URL path without wildcard or route parameter tokens.`,
+    );
+  }
+  return normalized;
 }
 
 /**

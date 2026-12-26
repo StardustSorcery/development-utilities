@@ -2,8 +2,8 @@
 
 ゼロ依存・フレームワーク非依存・ランタイム非依存（ブラウザ / Vite・Edge / Workers・Node.js・NestJS・Domain / UseCase / Infra）の TypeScript 共通基盤パッケージです。
 
-- **やること**: プロトコル非依存のセマンティックエラー階層（12 カテゴリ・機械可読エラーコード・外部公開境界 `expose` / `publicMessage`・構造化バリデーション `ValidationIssue`・リトライ制御）、リクエスト相関 ID（`x-request-id`）の検証・サニタイズ・生成プリミティブ、URL パス正規化・安全な pathname 抽出、ユニバーサル構造化ロギング基盤（OpenTelemetry Logs Data Model 準拠 NDJSON / ローカル `console` / Web フロントエンド `console` 出力）。
-- **やらないこと**: HTTP ステータス番号や RFC 9457 レスポンス形状、HTTP フレーミングエラー（413 / 415 等）、tRPC エラーコード、NestJS / Express 型、`node:async_hooks`（`AsyncLocalStorage` は `@stardustsorcery/nestjs-lib-appcore` の責務）、`process.env` 暗黙参照や OTLP ネットワーク送信・非同期バッチ・ファイルローテーション（OTel Collector / Fluent Bit / クラウドエージェント等のインフラコレクタの責務）、特定バリデーション・テレメトリライブラリ（`zod`, `@opentelemetry/*` 等）へのランタイム依存。
+- **やること**: プロトコル非依存のセマンティックエラー階層（12 カテゴリ・機械可読エラーコード・外部公開境界 `expose` / `publicMessage`・構造化バリデーション `ValidationIssue`・リトライ制御）、リクエスト相関 ID（`x-request-id`）の検証・サニタイズ・生成プリミティブ、W3C Trace Context `traceparent` ヘッダパーサ（`parseW3cTraceparent`）、URL パス正規化・静的マウントパス検証・安全な pathname 抽出（`normalizeUrlPath`, `resolveStaticUrlPath`, `extractUrlPathname`）、ユニバーサル構造化ロギング基盤（OpenTelemetry Logs Data Model 準拠 NDJSON / ローカル `console` / Web フロントエンド `console` 出力）。
+- **やらないこと**: HTTP ステータス番号や RFC 9457 レスポンス形状、HTTP フレーミングエラー（413 / 415 等）、tRPC エラーコード、NestJS / Express 型、`node:async_hooks`（`AsyncLocalStorage` は `@stardustsorcery/nestjs-lib-common` の責務）、`process.env` 暗黙参照や OTLP ネットワーク送信・非同期バッチ・ファイルローテーション（OTel Collector / Fluent Bit / クラウドエージェント等のインフラコレクタの責務）、特定バリデーション・テレメトリライブラリ（`zod`, `@opentelemetry/*` 等）へのランタイム依存。
 
 ## インストール
 
@@ -11,18 +11,18 @@
 pnpm add @stardustsorcery/lib-common
 ```
 
-本パッケージは 6 カテゴリ命名体系のベース層（`lib-common`）であり、利用側アプリケーションおよび下流パッケージ（`peerDependencies` 経由、上流シンボルの `export *` 再エクスポートなし）から直接インストール・import します。
+本パッケージは Clean Architecture 準拠の 5 カテゴリ（4 レイヤー）命名体系のベース層（L1 `lib-common`）であり、`domain` 層を含むあらゆるレイヤーおよび下流パッケージ（`peerDependencies` 経由、上流シンボルの `export *` 再エクスポートなし）から直接インストール・import します。
 
 各フレームワーク固有のロギング DI / Context 統合や環境変数解決境界を利用する場合は、本パッケージと併せて対応する `{framework}-lib-common` アダプタを導入してください：
 
-- **NestJS アプリケーション（DI ロギング・`LoggerService` ブリッジ・`process.env` 境界）**: [`@stardustsorcery/nestjs-lib-common`](../nestjs-lib-common/README.md)
+- **NestJS アプリケーション（`usecase` / `infra` 安全な `AsyncLocalStorage` 相関コンテキスト・DI ロギング・`LoggerService` ブリッジ・`process.env` 境界）**: [`@stardustsorcery/nestjs-lib-common`](../nestjs-lib-common/README.md)
 - **Vite + React アプリケーション（`LoggerProvider` / `useLogger`・`ErrorBoundary` / `createRoot` 補助・`import.meta.env` 境界）**: [`@stardustsorcery/vite-react-lib-common`](../vite-react-lib-common/README.md)
 
 ## 提供機能
 
 ### 1. セマンティックエラー階層（`BaseError`, `ErrorCategory`, 12 標準具象エラー群）
 
-UseCase / Domain / Infra 層が HTTP や tRPC の詳細を知ることなく例外を表現し、プレゼンテーション層（`@stardustsorcery/nestjs-lib-appcore-rest` / `@stardustsorcery/lib-trpc` / `@stardustsorcery/nestjs-lib-appcore-trpc`）で個別の `try/catch` なしに自動変換するためのエラーモデルです。
+UseCase / Domain / Infra 層が HTTP や tRPC の詳細を知ることなく例外を表現し、プレゼンテーション層（`@stardustsorcery/nestjs-lib-rest` / `@stardustsorcery/lib-trpc` / `@stardustsorcery/nestjs-lib-trpc/server`）で個別の `try/catch` なしに自動変換するためのエラーモデルです。
 
 - **`BaseError`**:
   - `category: ErrorCategory`（省略時は fail-closed な `'INTERNAL'`）
@@ -81,21 +81,28 @@ const upstream = new UpstreamError('Redis 10.0.1.9:6379 ETIMEDOUT', {
 
 Zod や Standard Schema v1 準拠バリデータの内部 AST コードにクライアントを結合させず、`{ readonly path?: string; readonly message: string }` 配列へゼロ依存で正規化します（空文字列キー `[""]` も `path: ""` として保持し、ルート要素 `[]` のみ `path` を省略）。
 
-### 3. リクエスト相関 ID プリミティブ（`REQUEST_ID_HEADER`, `RequestContext`, `sanitizeRequestId`, `resolveRequestId`）
+### 3. リクエスト相関 ID & W3C Trace Context プリミティブ（`REQUEST_ID_HEADER`, `TRACEPARENT_HEADER`, `RequestContext`, `sanitizeRequestId`, `resolveRequestId`, `parseW3cTraceparent`）
 
-ヘッダインジェクション（CRLF）・ログインジェクション（制御文字 / ANSI エスケープ）・過大長文字列を防ぐ厳格な相関 ID 検証（`^[A-Za-z0-9._:-]{1,128}$`）と Web 標準 `globalThis.crypto.randomUUID()` ベースのフォールバック生成を提供します。
+ヘッダインジェクション（CRLF）・ログインジェクション（制御文字 / ANSI エスケープ）・過大長文字列を防ぐ厳格な相関 ID 検証（`^[A-Za-z0-9._:-]{1,128}$`）、Web 標準 `globalThis.crypto.randomUUID()` ベースのフォールバック生成、および W3C Trace Context Level 1 準拠の `traceparent` ヘッダパーサ（不正形式・全ゼロ `traceId` / `spanId`・バージョン `ff` を安全に棄却して `TraceContext | undefined` を返す `parseW3cTraceparent`）を提供します。`RequestContext` は `{ readonly requestId: string; readonly trace?: TraceContext }` を保持します。
 
 ```ts
-import {resolveRequestId, sanitizeRequestId} from '@stardustsorcery/lib-common';
+import {
+  parseW3cTraceparent,
+  resolveRequestId,
+  sanitizeRequestId,
+} from '@stardustsorcery/lib-common';
 
 sanitizeRequestId('  req-42  '); // 'req-42'
 sanitizeRequestId('bad\r\nSet-Cookie: x=1'); // undefined
 resolveRequestId(undefined); // UUID v4
+parseW3cTraceparent('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01');
+// { traceId: '4bf92f3577b34da6a3ce929d0e0e4736', spanId: '00f067aa0ba902b7', traceFlags: 1 }
 ```
 
-### 4. URL パス正規化と pathname 抽出（`normalizeUrlPath`, `extractUrlPathname`）
+### 4. URL パス正規化・静的マウントパス検証と pathname 抽出（`normalizeUrlPath`, `resolveStaticUrlPath`, `extractUrlPathname`）
 
 - `normalizeUrlPath(path?, defaultPath?)`: 静的マウントパスを「重複スラッシュ圧縮・先頭スラッシュあり・末尾スラッシュなし（`'/'` を除く）」に正規化し、`?`・`#`・`\`・内部空白・ASCII 制御文字を含む不正入力には `RangeError` を送出します。
+- `resolveStaticUrlPath(rawPath, defaultPath, optionName, options?)`: `normalizeUrlPath` に加え、ルート `'/'` 禁止（`allowRoot: false` 既定）や動的ルートパラメータ記号（`:`, `*`）の禁止（`allowRouteParams: false` 既定）を検証する共通ヘルパーです。
 - `extractUrlPathname(rawUrl)`: 未信頼のリクエスト URL から制御文字・`?query`・`#fragment` を除去し、重複スラッシュを圧縮した安全な pathname（既定 `'/'`）を抽出します。
 
 ### 5. ユニバーサル構造化ロギング基盤（`createLogger`, `createOtelJsonSink`, `createLocalConsoleSink`, `createWebConsoleSink`）
@@ -125,7 +132,7 @@ import {
 } from '@stardustsorcery/lib-common';
 
 // 1. サーバー実行（preset: 'server' / OpenTelemetry Logs Data Model NDJSON）
-// AsyncLocalStorage 等（nestjs-lib-appcore 等）の動的相関 ID・W3C トレースは context フックで疎結合に注入
+// AsyncLocalStorage 等（nestjs-lib-common 等）の動的相関 ID・W3C トレースは context フックで疎結合に注入
 const serverLogger = createLogger({
   preset: 'server',
   level: 'info',

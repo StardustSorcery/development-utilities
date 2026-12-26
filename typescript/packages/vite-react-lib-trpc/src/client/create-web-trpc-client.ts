@@ -1,7 +1,11 @@
-import {REQUEST_ID_HEADER, resolveRequestId} from '@stardustsorcery/lib-common';
+import {resolveRequestId} from '@stardustsorcery/lib-common';
 import {
   isStandardTrpcErrorData,
+  mergeTrpcCorrelationHeaders,
+  validateTrpcBatchOptions,
+  validateTrpcClientUrl,
   type StandardTrpcErrorData,
+  type TrpcBatchOptions,
 } from '@stardustsorcery/lib-trpc';
 import {
   createTRPCClient,
@@ -21,12 +25,7 @@ import type {AnyRouter} from '@trpc/server';
 /**
  * Batch limits forwarded to `@trpc/client`'s `httpBatchLink`.
  */
-export interface WebTrpcBatchOptions {
-  /** Maximum URL character length for a batched GET request before splitting into another batch. */
-  readonly maxURLLength?: number;
-  /** Maximum number of operations coalesced into a single outbound HTTP batch. */
-  readonly maxItems?: number;
-}
+export type WebTrpcBatchOptions = TrpcBatchOptions;
 
 /**
  * Unified operation context passed to dynamic `headers` callbacks for both `httpBatchLink` and `httpLink`.
@@ -81,122 +80,6 @@ export interface WebTrpcClientCustomLinksOptions<
 export type WebTrpcClientOptions<TRouter extends AnyRouter = AnyRouter> =
   WebTrpcClientUrlOptions<TRouter> | WebTrpcClientCustomLinksOptions<TRouter>;
 
-type NormalizedHeaderRecord = Record<string, string | string[]>;
-
-function defineOwnHeaderProperty(
-  target: NormalizedHeaderRecord,
-  key: string,
-  value: string | string[],
-): void {
-  Object.defineProperty(target, key, {
-    value,
-    enumerable: true,
-    configurable: true,
-    writable: true,
-  });
-}
-
-function hasNonEmptyHeaderValue(
-  value: string | readonly string[] | undefined,
-): boolean {
-  if (typeof value === 'string') {
-    return value.trim().length > 0;
-  }
-  if (Array.isArray(value)) {
-    return value.some(
-      item => typeof item === 'string' && item.trim().length > 0,
-    );
-  }
-  return false;
-}
-
-function assertPositiveIntegerOption(name: string, value: number): void {
-  if (!Number.isInteger(value) || value < 1) {
-    throw new RangeError(
-      `${name} must be a positive integer, received ${String(value)}.`,
-    );
-  }
-}
-
-function validateUrlOption(url: string | URL): string | URL {
-  if (url instanceof URL) {
-    return url;
-  }
-  if (typeof url !== 'string' || url.trim().length === 0) {
-    throw new RangeError('Web tRPC client url must be a non-empty string.');
-  }
-  return url.trim();
-}
-
-function validateBatchOption(
-  batch: boolean | WebTrpcBatchOptions,
-): boolean | WebTrpcBatchOptions {
-  if (typeof batch === 'boolean') {
-    return batch;
-  }
-  if (batch.maxURLLength !== undefined) {
-    assertPositiveIntegerOption('batch.maxURLLength', batch.maxURLLength);
-  }
-  if (batch.maxItems !== undefined) {
-    assertPositiveIntegerOption('batch.maxItems', batch.maxItems);
-  }
-  return batch;
-}
-
-function mergeOutboundHeaders(
-  rawHeaders: HTTPHeaders | undefined,
-  injectRequestId: boolean,
-  customGenerateRequestId: (() => string) | undefined,
-): NormalizedHeaderRecord {
-  const merged: NormalizedHeaderRecord = {};
-  let hasExplicitRequestId = false;
-  const emptyRequestIdKeys: string[] = [];
-
-  if (rawHeaders !== undefined) {
-    if (Symbol.iterator in rawHeaders) {
-      for (const [key, value] of rawHeaders) {
-        if (key.toLowerCase() === REQUEST_ID_HEADER) {
-          if (hasNonEmptyHeaderValue(value)) {
-            hasExplicitRequestId = true;
-          } else {
-            emptyRequestIdKeys.push(key);
-          }
-        }
-        defineOwnHeaderProperty(merged, key, value);
-      }
-    } else {
-      for (const [key, value] of Object.entries(rawHeaders)) {
-        if (value === undefined) {
-          continue;
-        }
-        if (key.toLowerCase() === REQUEST_ID_HEADER) {
-          if (hasNonEmptyHeaderValue(value)) {
-            hasExplicitRequestId = true;
-          } else {
-            emptyRequestIdKeys.push(key);
-          }
-        }
-        defineOwnHeaderProperty(merged, key, value);
-      }
-    }
-  }
-
-  if (injectRequestId && !hasExplicitRequestId) {
-    for (const emptyKey of emptyRequestIdKeys) {
-      Reflect.deleteProperty(merged, emptyKey);
-    }
-    const requestId = resolveRequestId(
-      undefined,
-      customGenerateRequestId !== undefined
-        ? {generate: customGenerateRequestId}
-        : undefined,
-    );
-    defineOwnHeaderProperty(merged, REQUEST_ID_HEADER, requestId);
-  }
-
-  return merged;
-}
-
 function isCustomLinksOptions<TRouter extends AnyRouter>(
   options: WebTrpcClientOptions<TRouter>,
 ): options is WebTrpcClientCustomLinksOptions<TRouter> {
@@ -234,23 +117,34 @@ export function createWebTrpcClient<TRouter extends AnyRouter = AnyRouter>(
     ...restHttpOptions
   } = options;
 
-  const validatedUrl = validateUrlOption(url);
-  const validatedBatch = validateBatchOption(batch);
+  const validatedUrl = validateTrpcClientUrl(url, 'Web tRPC client');
+  const validatedBatch = validateTrpcBatchOptions(
+    batch,
+    true,
+    'Web tRPC client',
+  );
 
   const resolveHeaders = async (
     ctx: WebTrpcClientHeaderContext,
   ): Promise<HTTPHeaders> => {
     const rawHeaders =
       typeof headers === 'function' ? await headers(ctx) : headers;
-    return mergeOutboundHeaders(
+    return mergeTrpcCorrelationHeaders(
       rawHeaders,
-      injectRequestId,
-      customGenerateRequestId,
+      injectRequestId
+        ? () =>
+            resolveRequestId(
+              undefined,
+              customGenerateRequestId !== undefined
+                ? {generate: customGenerateRequestId}
+                : undefined,
+            )
+        : undefined,
     );
   };
 
   let terminatingLink: TRPCLink<TRouter>;
-  if (validatedBatch === false) {
+  if (!validatedBatch.enabled) {
     const linkOptions = {
       ...restHttpOptions,
       url: validatedUrl,
@@ -260,17 +154,14 @@ export function createWebTrpcClient<TRouter extends AnyRouter = AnyRouter>(
     const rawHttpLink: TRPCLink<AnyRouter> = httpLink(linkOptions);
     terminatingLink = rawHttpLink as TRPCLink<TRouter>;
   } else {
-    const batchLimits =
-      typeof validatedBatch === 'object'
-        ? {
-            ...(validatedBatch.maxURLLength !== undefined
-              ? {maxURLLength: validatedBatch.maxURLLength}
-              : {}),
-            ...(validatedBatch.maxItems !== undefined
-              ? {maxItems: validatedBatch.maxItems}
-              : {}),
-          }
-        : {};
+    const batchLimits = {
+      ...(validatedBatch.maxURLLength !== undefined
+        ? {maxURLLength: validatedBatch.maxURLLength}
+        : {}),
+      ...(validatedBatch.maxItems !== undefined
+        ? {maxItems: validatedBatch.maxItems}
+        : {}),
+    };
     const batchLinkOptions = {
       ...restHttpOptions,
       ...batchLimits,

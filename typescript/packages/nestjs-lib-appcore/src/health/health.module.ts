@@ -2,13 +2,12 @@ import {
   HttpException,
   HttpStatus,
   Inject,
-  Logger,
+  Logger as NestLogger,
   Module,
   Optional,
   type BeforeApplicationShutdown,
   type DynamicModule,
   type InjectionToken,
-  type LoggerService,
   type OnModuleInit,
 } from '@nestjs/common';
 import {HttpAdapterHost, ModuleRef} from '@nestjs/core';
@@ -20,12 +19,12 @@ import {
   type TerminusAsyncModuleOptions,
 } from '@nestjs/terminus';
 import {
-  claimExpressMountPaths,
-  resolveStaticMountPath,
-} from '../http/express-mount.js';
-import {isTerminusHealthCheckResult} from '../http/inspect-http-exception.js';
+  resolveStaticUrlPath,
+  type Logger as OtelLogger,
+} from '@stardustsorcery/lib-common';
+import {LOGGER_TOKEN} from '@stardustsorcery/nestjs-lib-common';
+import {claimExpressMountPaths} from '../internal/express-mount.js';
 import {assertSingleAsyncOption} from '../internal/module-utils.js';
-import {formatErrorForLog} from '../logging/app-core.logger.js';
 import {
   HEALTH_MODULE_OPTIONS,
   HealthOptionsHostConfigurableModuleClass,
@@ -60,6 +59,31 @@ interface ExpressAppLike {
       next: (err?: unknown) => void,
     ) => void,
   ): unknown;
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isTerminusHealthCheckResult(
+  value: unknown,
+): value is HealthCheckResult {
+  if (!isObjectRecord(value)) {
+    return false;
+  }
+  return (
+    (value.status === 'ok' ||
+      value.status === 'error' ||
+      value.status === 'shutting_down') &&
+    isObjectRecord(value.details)
+  );
+}
+
+function formatFallbackErrorDetail(error: unknown): string {
+  if (error instanceof Error) {
+    return error.stack ?? `${error.name}: ${error.message}`;
+  }
+  return typeof error === 'string' ? error : String(error);
 }
 
 function isIndicatorsFactory(
@@ -98,24 +122,29 @@ interface ResolvedProbePaths {
 function resolveValidatedProbePaths(
   options: HealthOptions,
 ): ResolvedProbePaths {
-  const livenessPath = resolveStaticMountPath(
+  const livenessPath = resolveStaticUrlPath(
     options.livenessPath,
     DEFAULT_LIVENESS_PATH,
-    'HealthModule livenessPath',
+    {
+      disallowRoot: true,
+      label: 'HealthModule livenessPath',
+    },
   );
-  const readinessPath = resolveStaticMountPath(
+  const readinessPath = resolveStaticUrlPath(
     options.readinessPath,
     DEFAULT_READINESS_PATH,
-    'HealthModule readinessPath',
+    {
+      disallowRoot: true,
+      label: 'HealthModule readinessPath',
+    },
   );
   const startupPath =
     options.startupPath === false
       ? false
-      : resolveStaticMountPath(
-          options.startupPath,
-          DEFAULT_STARTUP_PATH,
-          'HealthModule startupPath',
-        );
+      : resolveStaticUrlPath(options.startupPath, DEFAULT_STARTUP_PATH, {
+          disallowRoot: true,
+          label: 'HealthModule startupPath',
+        });
 
   if (livenessPath === readinessPath) {
     throw new Error(
@@ -176,11 +205,13 @@ function buildHealthDynamicModule(
 
 /**
  * Dynamic NestJS module mounting Kubernetes Liveness (`/livez`), Readiness (`/readyz`), and Startup (`/startupz`)
- * HTTP probes built on `@nestjs/terminus` alongside {@link HealthStateService}.
+ * HTTP probes built on `@nestjs/terminus` alongside {@link HealthStateService} and graceful shutdown draining.
+ *
+ * Gracefully operates in headless drain-only mode when no HTTP adapter exists (`{ http: false }`).
  */
 @Module({})
 export class HealthModule implements OnModuleInit, BeforeApplicationShutdown {
-  private readonly defaultLogger = new Logger(HealthModule.name);
+  private readonly defaultLogger = new NestLogger(HealthModule.name);
 
   constructor(
     @Inject(HEALTH_MODULE_OPTIONS)
@@ -188,6 +219,9 @@ export class HealthModule implements OnModuleInit, BeforeApplicationShutdown {
     private readonly healthCheckService: HealthCheckService,
     private readonly healthState: HealthStateService,
     private readonly moduleRef: ModuleRef,
+    @Optional()
+    @Inject(LOGGER_TOKEN)
+    private readonly otelLogger?: OtelLogger,
     @Optional()
     private readonly httpAdapterHost?: HttpAdapterHost,
   ) {}
@@ -220,6 +254,7 @@ export class HealthModule implements OnModuleInit, BeforeApplicationShutdown {
     const {livenessPath, readinessPath, startupPath} =
       resolveValidatedProbePaths(this.options);
 
+    // Gracefully skip HTTP route mounting in headless { http: false } worker/job mode.
     const httpAdapter = this.httpAdapterHost?.httpAdapter;
     if (!httpAdapter) {
       return;
@@ -232,7 +267,7 @@ export class HealthModule implements OnModuleInit, BeforeApplicationShutdown {
       );
     }
 
-    const expressApp = httpAdapter.getInstance<ExpressAppLike>();
+    const expressApp = httpAdapter.getInstance<ExpressAppLike & object>();
     const candidatePaths = [
       livenessPath,
       readinessPath,
@@ -289,24 +324,62 @@ export class HealthModule implements OnModuleInit, BeforeApplicationShutdown {
       return;
     }
 
-    const activeLogger = this.resolveLogger();
-    activeLogger?.log(
-      `Received ${signal}; readiness set to 503 (shutting_down), awaiting ${timeoutMs}ms for traffic drain`,
+    this.logInfo(
+      `Received ${signal}; readiness set to 503 (shutting_down), awaiting ${String(timeoutMs)}ms for traffic drain`,
+      {signal, drainTimeoutMs: timeoutMs},
     );
     await sleep(timeoutMs);
-    activeLogger?.log(
-      `Graceful shutdown drain timeout (${timeoutMs}ms) elapsed; proceeding with shutdown`,
+    this.logInfo(
+      `Graceful shutdown drain timeout (${String(timeoutMs)}ms) elapsed; proceeding with shutdown`,
+      {signal, drainTimeoutMs: timeoutMs},
     );
   }
 
-  private resolveLogger(): LoggerService | undefined {
+  private logInfo(message: string, attributes: Record<string, unknown>): void {
     if (this.options.logger === false) {
-      return undefined;
+      return;
     }
     if (typeof this.options.logger === 'object') {
-      return this.options.logger;
+      this.options.logger.log(message);
+      return;
     }
-    return this.defaultLogger;
+    if (this.otelLogger !== undefined) {
+      this.otelLogger.info(message, {
+        context: HealthModule.name,
+        ...attributes,
+      });
+      return;
+    }
+    this.defaultLogger.log(message);
+  }
+
+  private logError(
+    message: string,
+    error: unknown,
+    attributes: Record<string, unknown>,
+  ): void {
+    if (this.options.logger === false) {
+      return;
+    }
+    if (typeof this.options.logger === 'object') {
+      this.options.logger.error(
+        message,
+        error !== undefined ? formatFallbackErrorDetail(error) : undefined,
+      );
+      return;
+    }
+    if (this.otelLogger !== undefined) {
+      this.otelLogger.error(message, {
+        context: HealthModule.name,
+        ...attributes,
+        ...(error !== undefined ? {error} : {}),
+      });
+      return;
+    }
+    this.defaultLogger.error(
+      message,
+      error !== undefined ? formatFallbackErrorDetail(error) : undefined,
+    );
   }
 
   private isResponseSent(res: ProbeResponseLike): boolean {
@@ -395,8 +468,10 @@ export class HealthModule implements OnModuleInit, BeforeApplicationShutdown {
               return;
             }
 
-            this.resolveLogger()?.error(
+            this.logError(
               `${kind} health check failed during shutdown: ${JSON.stringify(failedIndicators)}`,
+              undefined,
+              {probeKind: kind, failedIndicators},
             );
             res.status(HttpStatus.SERVICE_UNAVAILABLE).json({
               status: 'error',
@@ -422,10 +497,9 @@ export class HealthModule implements OnModuleInit, BeforeApplicationShutdown {
         return;
       }
 
-      this.resolveLogger()?.error(
-        `Unexpected exception during ${kind} health probe`,
-        formatErrorForLog(error),
-      );
+      this.logError(`Unexpected exception during ${kind} health probe`, error, {
+        probeKind: kind,
+      });
 
       res.status(HttpStatus.SERVICE_UNAVAILABLE).json({
         status: 'error',

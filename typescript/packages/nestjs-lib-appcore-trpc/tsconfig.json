@@ -1,7 +1,0 @@
-{
-  "extends": "@stardustsorcery/tsconfig/nestjs.json",
-  "compilerOptions": {
-    "declaration": true,
-    "declarationMap": true
-  }
-}

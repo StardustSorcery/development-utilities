@@ -1,9 +1,9 @@
 import {Injectable} from '@nestjs/common';
-import {RequestContextService} from '@stardustsorcery/nestjs-lib-appcore';
+import {RequestContextService} from '@stardustsorcery/nestjs-lib-common';
 import type {
   CreateExpressContextOptions,
   TrpcContextFactory,
-} from '@stardustsorcery/nestjs-lib-appcore-trpc';
+} from '@stardustsorcery/nestjs-lib-trpc/server';
 import type {CallerRole} from '../schemas/task.schemas.js';
 
 export interface ExampleTrpcContext {

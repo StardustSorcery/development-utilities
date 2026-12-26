@@ -6,6 +6,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import {HttpAdapterHost} from '@nestjs/core';
+import {RequestContextService} from '@stardustsorcery/nestjs-lib-common';
 import {assertSingleAsyncOption} from '../internal/module-utils.js';
 import {
   REQUEST_CONTEXT_MODULE_OPTIONS,
@@ -17,7 +18,6 @@ import {
   type RequestContextOptions,
 } from './request-context-module.options.js';
 import {
-  RequestContextService,
   assertValidRequestContextOptions,
   runInHttpRequestContext,
 } from './request-context.service.js';
@@ -39,8 +39,11 @@ interface ExpressLikeHttpAdapter {
 }
 
 /**
- * Protocol-agnostic NestJS module establishing per-request correlation context (`AsyncLocalStorage`)
- * and `X-Request-Id` validation/sanitization/echoing at the root Express adapter layer.
+ * App-layer NestJS HTTP ingress correlation module installing an Express `onRequestHook`
+ * that validates/generates `x-request-id`, parses W3C `traceparent`, echoes `X-Request-Id`,
+ * and populates `@stardustsorcery/nestjs-lib-common`'s ambient `AsyncLocalStorage<RequestContext>`.
+ *
+ * Gracefully no-ops in headless `{ http: false }` `ApplicationContext` workers and batch jobs.
  */
 @Module({
   providers: [RequestContextService],
@@ -80,7 +83,7 @@ export class RequestContextModule
       return;
     }
 
-    // Skip HTTP hook installation in standalone ApplicationContext (CLI / worker without HTTP server).
+    // Skip HTTP hook installation in headless ApplicationContext ({ http: false } worker/job).
     const rawAdapter = this.httpAdapterHost?.httpAdapter as
       (ExpressLikeHttpAdapter & Record<symbol, unknown>) | undefined;
     if (!rawAdapter) {

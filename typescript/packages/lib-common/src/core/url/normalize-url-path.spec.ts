@@ -1,7 +1,11 @@
 import {describe, expect, it} from 'vitest';
-import {extractUrlPathname, normalizeUrlPath} from './normalize-url-path.js';
+import {
+  extractUrlPathname,
+  normalizeUrlPath,
+  resolveStaticUrlPath,
+} from './normalize-url-path.js';
 
-describe('normalizeUrlPath & extractUrlPathname', () => {
+describe('normalizeUrlPath, resolveStaticUrlPath & extractUrlPathname', () => {
   it.each([
     [undefined, undefined, '/'],
     [undefined, '/trpc', '/trpc'],
@@ -33,6 +37,27 @@ describe('normalizeUrlPath & extractUrlPathname', () => {
     '/trpc\u0000',
   ])('normalizeUrlPath rejects invalid path %j with RangeError', badPath => {
     expect(() => normalizeUrlPath(badPath)).toThrow(RangeError);
+  });
+
+  it('validates static mount paths via resolveStaticUrlPath', () => {
+    expect(resolveStaticUrlPath('  trpc//v1/ ', '/trpc')).toBe('/trpc/v1');
+    expect(resolveStaticUrlPath(undefined, '/livez')).toBe('/livez');
+    expect(resolveStaticUrlPath('/', '/', {disallowRoot: false})).toBe('/');
+
+    expect(() =>
+      resolveStaticUrlPath('/', '/trpc', {label: 'TrpcModule path'}),
+    ).toThrow('TrpcModule path cannot be mounted at root "/".');
+
+    for (const patternPath of [
+      '/trpc/*',
+      '/trpc/:version',
+      '/trpc/{id}',
+      '/trpc/(v1)',
+    ]) {
+      expect(() =>
+        resolveStaticUrlPath(patternPath, '/trpc', {label: 'TrpcModule path'}),
+      ).toThrow(/must be a static URL path/);
+    }
   });
 
   it.each([

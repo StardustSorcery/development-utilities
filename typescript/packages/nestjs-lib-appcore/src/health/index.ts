@@ -4,6 +4,7 @@ export {
   type HealthIndicatorsFactory,
   type HealthIndicatorsOption,
   type HealthModuleAsyncOptions,
+  type HealthModuleExtras,
   type HealthModuleOptions,
   type HealthOptions,
   type HealthOptionsFactory,

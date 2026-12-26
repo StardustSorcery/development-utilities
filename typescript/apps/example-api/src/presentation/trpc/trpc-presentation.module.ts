@@ -3,7 +3,7 @@ import {bindHandlerMethod} from '@stardustsorcery/lib-trpc';
 import {
   TrpcModule,
   type TrpcOptions,
-} from '@stardustsorcery/nestjs-lib-appcore-trpc';
+} from '@stardustsorcery/nestjs-lib-trpc/server';
 import {UseCaseModule} from '../../usecase/usecase.module.js';
 import {MetaTrpcHandler} from './handlers/meta.trpc-handler.js';
 import {TasksTrpcHandler} from './handlers/tasks.trpc-handler.js';

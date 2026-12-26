@@ -1,6 +1,6 @@
 # `@stardustsorcery/vite-react-lib-trpc`
 
-6 カテゴリ命名体系の `{framework}-lib-{stack}` に位置づく、Vite + React（React 18 / 19 対応）フロントエンドアプリケーション向けの型安全 tRPC v11 クライアント & React Context / Hook ラッパーパッケージです。[`@stardustsorcery/lib-trpc`](../lib-trpc/README.md) で定義した契約ルーター型（`AppRouter`）と `@trpc/client` v11（`routerType<TRouter>()` 方式）を接続し、ブラウザ環境に最適化されたバッチ通信・リクエスト相関 ID（`x-request-id`）自動付与・複数サービス対応の型安全 Context ファクトリ・標準エラーデータ抽出を提供します。
+Clean Architecture 準拠の 5 カテゴリ（4 レイヤー）命名体系の L3b `{framework}-lib-{stack}` に位置づく、Vite + React（React 18 / 19 対応）フロントエンドアプリケーション向けの型安全 tRPC v11 クライアント & React Context / Hook ラッパーパッケージです。[`@stardustsorcery/lib-trpc`](../lib-trpc/README.md) で定義した契約ルーター型（`AppRouter`）と `@trpc/client` v11（`routerType<TRouter>()` 方式）を接続し、ブラウザ環境に最適化されたバッチ通信・リクエスト相関 ID（`x-request-id`）自動付与・複数サービス対応の型安全 Context ファクトリ・標準エラーデータ抽出を提供します。
 
 - **ブラウザ最適な既定バッチ通信（既定 `batch: true` / `httpBatchLink`）**: 単一ユーザーのブラウザタブ環境では、同一レンダーサイクル／イベントループ tick 内で複数コンポーネントが並行発行したクエリを 1 本の HTTP リクエストへ安全に合流できるため、`createWebTrpcClient` は `httpBatchLink` を既定としています（`batch: false` による `httpLink` 切替や `batch: { maxURLLength?, maxItems? }` によるバッチ上限設定にも対応）。
 - **リクエスト相関 ID 自動採番・付与（既定 `injectRequestId: true`）**: [`@stardustsorcery/lib-common`](../lib-common/README.md) の `resolveRequestId` / `REQUEST_ID_HEADER` を用い、送信される各 HTTP リクエスト（またはバッチリクエスト）ごとに新鮮な相関 ID（既定 UUID v4、カスタム `generateRequestId` 指定時は検証のうえ適用）を `x-request-id` ヘッダへ自動付与します。呼び出し側が明示した `x-request-id` は上書きせず、サードパーティ CORS 制約等がある場合は `injectRequestId: false` で無効化できます。

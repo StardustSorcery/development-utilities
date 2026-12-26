@@ -1,11 +1,12 @@
 {
   "name": "@stardustsorcery/nestjs-lib-trpc",
   "version": "1.0.0",
-  "description": "NestJS tRPC v11 client adapter: DI module with multi-client named tokens, per-request correlation ID propagation, and typed StandardTrpcErrorData extraction",
+  "description": "NestJS tRPC v11 client and server stack: ./client DI outbound client with ambient RequestContext propagation and ./server Express TrpcModule with automatic BaseError & HttpException translation",
   "keywords": [
     "nestjs",
     "trpc",
     "trpc-client",
+    "trpc-server",
     "request-id",
     "dependency-injection",
     "typescript"
@@ -21,13 +22,16 @@
   "publishConfig": {
     "access": "public"
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js",
+      "default": "./dist/client/index.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js",
+      "default": "./dist/server/index.js"
     },
     "./package.json": "./package.json"
   },
@@ -47,28 +51,48 @@
   },
   "peerDependencies": {
     "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@nestjs/core": "^11.0.0 || ^12.0.0",
     "@stardustsorcery/lib-common": "workspace:^",
     "@stardustsorcery/lib-trpc": "workspace:^",
+    "@stardustsorcery/nestjs-lib-common": "workspace:^",
     "@trpc/client": "^11.29.0",
     "@trpc/server": "^11.29.0",
+    "express": "^4.18.0 || ^5.0.0",
     "reflect-metadata": "^0.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@nestjs/core": {
+      "optional": true
+    },
+    "@trpc/client": {
+      "optional": true
+    },
+    "express": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
+    "@nestjs/platform-express": "catalog:",
     "@nestjs/testing": "catalog:",
     "@stardustsorcery/eslint-config": "workspace:*",
     "@stardustsorcery/lib-common": "workspace:*",
     "@stardustsorcery/lib-trpc": "workspace:*",
+    "@stardustsorcery/nestjs-lib-common": "workspace:*",
     "@stardustsorcery/tsconfig": "workspace:*",
     "@stardustsorcery/vitest-config": "workspace:*",
     "@swc/core": "catalog:",
     "@trpc/client": "catalog:",
     "@trpc/server": "catalog:",
+    "@types/express": "catalog:",
     "@types/node": "catalog:",
+    "@types/supertest": "catalog:",
     "eslint": "catalog:",
+    "express": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
+    "supertest": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"

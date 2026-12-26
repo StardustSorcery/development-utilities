@@ -3,7 +3,7 @@ import {
   PROBLEM_JSON_CONTENT_TYPE,
   VALIDATION_PROBLEM_DETAILS_SCHEMA_NAME,
   type ValidationProblemDetails,
-} from '@stardustsorcery/nestjs-lib-appcore-rest';
+} from '@stardustsorcery/nestjs-lib-rest';
 import request from 'supertest';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import type {
@@ -161,7 +161,7 @@ function assertConformsToOpenApiSchema(
   }
 }
 
-describe('REST integration (@stardustsorcery/nestjs-lib-appcore-rest & lib-common)', () => {
+describe('REST integration (@stardustsorcery/nestjs-lib-rest & lib-common)', () => {
   let ctx: ExampleApiTestContext;
 
   beforeEach(async () => {
