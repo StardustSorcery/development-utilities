@@ -24,6 +24,7 @@
     "base.js",
     "react.js",
     "vite-react.js",
+    "webworker.js",
     "nestjs.js",
     "README.md"
   ],
@@ -31,6 +32,7 @@
     "./base": "./base.js",
     "./react": "./react.js",
     "./vite-react": "./vite-react.js",
+    "./webworker": "./webworker.js",
     "./nestjs": "./nestjs.js",
     "./package.json": "./package.json"
   },

@@ -1,0 +1,46 @@
+{
+  "name": "@stardustsorcery/example-web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example Vite + React 19 SPA for comprehensive integration testing of vite-react-lib-appcore, vite-react-lib-trpc, and shared presets",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@stardustsorcery/lib-common": "workspace:^",
+    "@stardustsorcery/lib-trpc": "workspace:^",
+    "@stardustsorcery/vite-react-lib-appcore": "workspace:^",
+    "@stardustsorcery/vite-react-lib-common": "workspace:^",
+    "@stardustsorcery/vite-react-lib-trpc": "workspace:^",
+    "@trpc/client": "catalog:",
+    "@trpc/server": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@stardustsorcery/eslint-config": "workspace:*",
+    "@stardustsorcery/tsconfig": "workspace:*",
+    "@stardustsorcery/vite-config": "workspace:*",
+    "@stardustsorcery/vitest-config": "workspace:*",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

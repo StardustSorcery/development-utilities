@@ -25,6 +25,8 @@
     "react.json",
     "react.build.json",
     "vite-react.json",
+    "vite-node.json",
+    "webworker.json",
     "nestjs.json",
     "nestjs.build.json",
     "README.md"
@@ -36,6 +38,8 @@
     "./react.json": "./react.json",
     "./react.build.json": "./react.build.json",
     "./vite-react.json": "./vite-react.json",
+    "./vite-node.json": "./vite-node.json",
+    "./webworker.json": "./webworker.json",
     "./nestjs.json": "./nestjs.json",
     "./nestjs.build.json": "./nestjs.build.json",
     "./package.json": "./package.json"
