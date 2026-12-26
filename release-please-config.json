@@ -24,6 +24,11 @@
       "package-name": "@stardustsorcery/vitest-config",
       "component": "ts-vitest-config"
     },
+    "typescript/packages/vite-config": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/vite-config",
+      "component": "ts-vite-config"
+    },
     "typescript/packages/lib-common": {
       "release-type": "node",
       "package-name": "@stardustsorcery/lib-common",
@@ -63,6 +68,11 @@
       "release-type": "node",
       "package-name": "@stardustsorcery/nestjs-lib-appcore",
       "component": "ts-nestjs-lib-appcore"
+    },
+    "typescript/packages/vite-react-lib-appcore": {
+      "release-type": "node",
+      "package-name": "@stardustsorcery/vite-react-lib-appcore",
+      "component": "ts-vite-react-lib-appcore"
     }
   }
 }

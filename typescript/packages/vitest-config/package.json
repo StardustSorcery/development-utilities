@@ -1,10 +1,13 @@
 {
   "name": "@stardustsorcery/vitest-config",
   "version": "1.0.0",
-  "description": "Shared Vitest configuration presets for TypeScript and NestJS (SWC decorator metadata)",
+  "description": "Shared Vitest configuration presets for TypeScript, React, Vite, and NestJS",
   "keywords": [
     "vitest",
     "testing",
+    "react",
+    "vite",
+    "jsdom",
     "swc",
     "nestjs",
     "typescript"
@@ -23,13 +26,18 @@
   "files": [
     "base.js",
     "nestjs.js",
+    "react.js",
+    "vite-react.js",
     "setup-reflect-metadata.js",
+    "setup-react.js",
     "README.md"
   ],
   "exports": {
     ".": "./base.js",
     "./base": "./base.js",
     "./nestjs": "./nestjs.js",
+    "./react": "./react.js",
+    "./vite-react": "./vite-react.js",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -37,15 +45,28 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@vitejs/plugin-react": "catalog:",
     "unplugin-swc": "catalog:"
   },
   "peerDependencies": {
     "@swc/core": "^1.15.0",
+    "@testing-library/jest-dom": "^6.6.0 || ^7.0.0 || ^8.0.0",
+    "@testing-library/react": "^16.0.0",
+    "jsdom": "^26.0.0 || ^27.0.0 || ^28.0.0 || ^29.0.0 || ^30.0.0 || ^31.0.0",
     "reflect-metadata": "^0.2.0",
     "vitest": "^5.0.0"
   },
   "peerDependenciesMeta": {
     "@swc/core": {
+      "optional": true
+    },
+    "@testing-library/jest-dom": {
+      "optional": true
+    },
+    "@testing-library/react": {
+      "optional": true
+    },
+    "jsdom": {
       "optional": true
     },
     "reflect-metadata": {
@@ -56,8 +77,14 @@
     "@stardustsorcery/eslint-config": "workspace:*",
     "@stardustsorcery/tsconfig": "workspace:*",
     "@swc/core": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "reflect-metadata": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

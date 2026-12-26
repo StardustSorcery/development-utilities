@@ -8,6 +8,9 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "verbatimModuleSyntax": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
     "rootDir": "${configDir}/src",
     "outDir": "${configDir}/dist"
   },
