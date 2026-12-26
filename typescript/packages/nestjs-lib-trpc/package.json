@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/nestjs-lib-trpc",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "NestJS tRPC v11 client and server stack: ./client DI outbound client with ambient RequestContext propagation and ./server Express TrpcModule with automatic BaseError & HttpException translation",
   "keywords": [
     "nestjs",
