@@ -29,7 +29,6 @@
     "express": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
-    "swagger-ui-express": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
