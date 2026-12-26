@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/nestjs-lib-common",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Transport-agnostic NestJS common primitives: ambient AsyncLocalStorage RequestContext and OpenTelemetry structured logging DI integration",
   "keywords": [
     "nestjs",
