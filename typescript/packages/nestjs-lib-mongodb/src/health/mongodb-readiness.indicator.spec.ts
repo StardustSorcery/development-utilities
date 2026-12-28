@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {describe, expect, it, vi} from 'vitest';
 import {z} from 'zod';
 import {
@@ -95,11 +96,12 @@ describe('createMongodbReadinessIndicator', () => {
   });
 
   it('returns "down" with custom literal key & timeoutMs when ping fails, without leaking raw error secrets', async () => {
+    const sensitiveDiagnostic = randomUUID();
     const pingSpy = vi
       .fn<(options?: {readonly timeoutMs?: number}) => Promise<void>>()
       .mockRejectedValue(
         new Error(
-          'MongoServerSelectionError: mongodb://vtdb:super-secret-password@mongo:27017 timed out',
+          `MongoServerSelectionError: mongo.example.com:27017 timed out (${sensitiveDiagnostic})`,
         ),
       );
     const connection: MongodbPingableConnection = {
@@ -126,7 +128,7 @@ describe('createMongodbReadinessIndicator', () => {
         reason: 'ping_failed',
       },
     });
-    expect(JSON.stringify(result)).not.toContain('super-secret-password');
+    expect(JSON.stringify(result)).not.toContain(sensitiveDiagnostic);
   });
 
   it('rejects empty or whitespace-padded indicator keys (preventing TKey literal vs runtime mismatch) and invalid timeoutMs', () => {
