@@ -1,0 +1,77 @@
+{
+  "name": "@stardustsorcery/nestjs-lib-mongodb",
+  "version": "0.0.0",
+  "description": "NestJS MongoDB infrastructure adapter: ConfigService/Kubernetes secret resolution, DI-managed MongoClient/Db/MongodbConnection lifecycle, declarative @Transactional() MongodbTransactionManager with ambient ClientSession Collection Proxy, and readiness health indicator factory",
+  "keywords": [
+    "nestjs",
+    "mongodb",
+    "database",
+    "kubernetes",
+    "secrets",
+    "health-check",
+    "dependency-injection",
+    "typescript"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/StardustSorcery/development-utilities.git",
+    "directory": "typescript/packages/nestjs-lib-mongodb"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.spec.ts",
+    "!src/**/*.test.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@stardustsorcery/lib-common": "workspace:^",
+    "@stardustsorcery/nestjs-lib-common": "workspace:^",
+    "mongodb": "^6.0.0 || ^7.0.0",
+    "reflect-metadata": "^0.2.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/testing": "catalog:",
+    "@stardustsorcery/eslint-config": "workspace:*",
+    "@stardustsorcery/lib-common": "workspace:*",
+    "@stardustsorcery/nestjs-lib-common": "workspace:*",
+    "@stardustsorcery/tsconfig": "workspace:*",
+    "@stardustsorcery/vitest-config": "workspace:*",
+    "@swc/core": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "mongodb": "catalog:",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  }
+}

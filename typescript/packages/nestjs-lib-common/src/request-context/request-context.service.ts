@@ -6,14 +6,20 @@ const STORAGE_GLOBAL_KEY = Symbol.for(
   '@stardustsorcery/nestjs-lib-common/requestContextStorage',
 );
 
-interface GlobalWithRequestContextStorage {
-  [STORAGE_GLOBAL_KEY]?: AsyncLocalStorage<RequestContext>;
+function isRequestContextStorage(
+  value: unknown,
+): value is AsyncLocalStorage<RequestContext> {
+  return value instanceof AsyncLocalStorage;
 }
 
 function getSharedRequestContextStorage(): AsyncLocalStorage<RequestContext> {
-  const host = globalThis as GlobalWithRequestContextStorage;
-  host[STORAGE_GLOBAL_KEY] ??= new AsyncLocalStorage<RequestContext>();
-  return host[STORAGE_GLOBAL_KEY];
+  const existing: unknown = Reflect.get(globalThis, STORAGE_GLOBAL_KEY);
+  if (isRequestContextStorage(existing)) {
+    return existing;
+  }
+  const created = new AsyncLocalStorage<RequestContext>();
+  Reflect.set(globalThis, STORAGE_GLOBAL_KEY, created);
+  return created;
 }
 
 function freezeRequestContext(context: RequestContext): RequestContext {

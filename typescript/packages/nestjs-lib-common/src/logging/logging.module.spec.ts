@@ -92,16 +92,13 @@ describe('createNestLogger & LoggingModule', () => {
         env: {LOG_LEVEL: 'invalid-level'},
       }),
     ).toThrow(RangeError);
-    expect(() =>
-      LoggingModule.forRoot({
-        level: 'bad' as never,
-      }),
-    ).toThrow(RangeError);
-    expect(() =>
-      LoggingModule.forRoot({
-        preset: 'bad' as never,
-      }),
-    ).toThrow(RangeError);
+    const boundForRoot = LoggingModule.forRoot.bind(LoggingModule);
+    expect(() => {
+      Reflect.apply(boundForRoot, LoggingModule, [{level: 'bad'}]);
+    }).toThrow(RangeError);
+    expect(() => {
+      Reflect.apply(boundForRoot, LoggingModule, [{preset: 'bad'}]);
+    }).toThrow(RangeError);
   });
 
   it('provides LOGGER_TOKEN, NestLoggerService, and RequestContextService globally and auto-binds ambient RequestContext + user context', async () => {

@@ -140,9 +140,9 @@ describe('NestLoggerService', () => {
       },
     });
 
-    const crossRealmError = vm.runInNewContext(
+    const crossRealmError: unknown = vm.runInNewContext(
       'new SyntaxError("Malformed payload")',
-    ) as unknown;
+    );
     service.error(crossRealmError, 'VmGateway');
     expect(records[3]).toMatchObject({
       level: 'error',
@@ -293,11 +293,11 @@ describe('NestLoggerService', () => {
       attributes: {context: 'SerializerTest'},
     });
 
-    const protoPayload = JSON.parse(
+    const protoPayload: unknown = JSON.parse(
       '{"__proto__":{"polluted":true},"safeKey":"ok"}',
-    ) as Record<string, unknown>;
+    );
     service.log('Proto check', protoPayload, 'SecurityGuard');
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Reflect.get({}, 'polluted')).toBeUndefined();
     expect(Object.getPrototypeOf(records[4]?.attributes)).toBe(
       Object.prototype,
     );
