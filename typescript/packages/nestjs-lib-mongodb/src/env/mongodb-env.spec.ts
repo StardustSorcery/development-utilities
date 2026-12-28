@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -75,9 +76,9 @@ describe('extractDatabaseNameFromMongodbUri', () => {
 
     expect(
       extractDatabaseNameFromMongodbUri(
-        'mongodb://user:p%40ss@mongo-0:27017,mongo-1:27017/activity%5Fdb?replicaSet=rs0&authSource=admin',
+        'mongodb://mongo-0.example.com:27017,mongo-1.example.com:27017/statement%5Fdb?replicaSet=rs0',
       ),
-    ).toBe('activity_db');
+    ).toBe('statement_db');
 
     expect(
       extractDatabaseNameFromMongodbUri(
@@ -110,9 +111,13 @@ describe('resolveMongodbConfig', () => {
   it('resolves MongoDB options via ConfigService default kebab-case secretFileName mapping and reuses file caching', () => {
     const secretsDir = createTempDir();
     const passwordPath = path.join(secretsDir, 'password');
-    const initialTestPassword = 'initial-test-password';
-    const rotatedTestPassword = 'rotated-test-password';
-    fs.writeFileSync(path.join(secretsDir, 'host'), 'mongo-cached\n', 'utf8');
+    const initialTestPassword = randomUUID();
+    const rotatedTestPassword = randomUUID();
+    fs.writeFileSync(
+      path.join(secretsDir, 'host'),
+      'mongo-cached.example.com\n',
+      'utf8',
+    );
     fs.writeFileSync(path.join(secretsDir, 'database'), 'cached_db\n', 'utf8');
     fs.writeFileSync(
       path.join(secretsDir, 'username'),
@@ -136,7 +141,7 @@ describe('resolveMongodbConfig', () => {
 
     expect(first).toEqual({
       mode: 'discrete',
-      uri: 'mongodb://mongo-cached:27017/cached_db',
+      uri: 'mongodb://mongo-cached.example.com:27017/cached_db',
       databaseName: 'cached_db',
       clientOptions: {
         auth: {
@@ -165,7 +170,7 @@ describe('resolveMongodbConfig', () => {
   it('supports URI mode with database extraction, DATABASE override, and option overrides', () => {
     const resolvedFromUri = resolveFromEnv({
       MONGODB_URI:
-        'mongodb://mongo-0:27017,mongo-1:27017/uri_db?replicaSet=rs0',
+        'mongodb://mongo-0.example.com:27017,mongo-1.example.com:27017/uri_db?replicaSet=rs0',
       MONGODB_MAX_POOL_SIZE: '25',
       MONGODB_MIN_POOL_SIZE: '5',
       MONGODB_CONNECT_TIMEOUT_MS: '4000',
@@ -175,7 +180,7 @@ describe('resolveMongodbConfig', () => {
 
     expect(resolvedFromUri).toEqual({
       mode: 'uri',
-      uri: 'mongodb://mongo-0:27017,mongo-1:27017/uri_db?replicaSet=rs0',
+      uri: 'mongodb://mongo-0.example.com:27017,mongo-1.example.com:27017/uri_db?replicaSet=rs0',
       databaseName: 'uri_db',
       clientOptions: {
         appName: 'activity-management-api',
@@ -208,7 +213,8 @@ describe('resolveMongodbConfig', () => {
 
   it('builds discrete options safely passing special-character passwords via MongoClientOptions.auth (accepted by MongoClient)', async () => {
     const dir = createTempDir();
-    const specialPassword = "  p@ss:w/rd?foo=1#bar%20!$&'()*+,;=  ";
+    const passwordSeed = randomUUID();
+    const specialPassword = `  ${passwordSeed}:/?#%20!$&'()*+,;=  `;
     const passwordFile = path.join(dir, 'mongo-password');
     fs.writeFileSync(passwordFile, `${specialPassword}\n`, 'utf8');
 
@@ -218,10 +224,10 @@ describe('resolveMongodbConfig', () => {
     const resolved = resolveFromEnv(
       {
         ACTIVITY_STORE_MONGODB_HOSTS:
-          'mongo-0.internal, mongo-1.internal:27018, [::1]:27019, ::1',
+          'mongo-0.example.com, mongo-1.example.com:27018, [::1]:27019, ::1',
         ACTIVITY_STORE_MONGODB_PORT: '27017',
         ACTIVITY_STORE_MONGODB_DATABASE: 'vtuber_database_activity_store',
-        ACTIVITY_STORE_MONGODB_USERNAME: 'vtdb@admin',
+        ACTIVITY_STORE_MONGODB_USERNAME: 'vtdb@example.com',
         ACTIVITY_STORE_MONGODB_PASSWORD_FILE: passwordFile,
         ACTIVITY_STORE_MONGODB_AUTH_SOURCE: 'admin',
         ACTIVITY_STORE_MONGODB_REPLICA_SET: 'rs0',
@@ -240,14 +246,14 @@ describe('resolveMongodbConfig', () => {
 
     expect(resolved.mode).toBe('discrete');
     expect(resolved.uri).toBe(
-      'mongodb://mongo-0.internal:27017,mongo-1.internal:27018,[::1]:27019,[::1]:27017/vtuber_database_activity_store',
+      'mongodb://mongo-0.example.com:27017,mongo-1.example.com:27018,[::1]:27019,[::1]:27017/vtuber_database_activity_store',
     );
-    expect(resolved.uri).not.toContain('vtdb@admin');
-    expect(resolved.uri).not.toContain('p@ss');
+    expect(resolved.uri).not.toContain('vtdb@example.com');
+    expect(resolved.uri).not.toContain(passwordSeed);
     expect(resolved.databaseName).toBe('vtuber_database_activity_store');
     expect(resolved.clientOptions).toEqual({
       auth: {
-        username: 'vtdb@admin',
+        username: 'vtdb@example.com',
         password: specialPassword,
       },
       authSource: 'admin',
@@ -271,7 +277,7 @@ describe('resolveMongodbConfig', () => {
     } = resolved.clientOptions;
     const client = new MongoClient(resolved.uri, nonTlsClientOptions);
     try {
-      expect(client.options.credentials?.username).toBe('vtdb@admin');
+      expect(client.options.credentials?.username).toBe('vtdb@example.com');
       expect(client.options.credentials?.password).toBe(specialPassword);
       expect(client.options.credentials?.source).toBe('admin');
       expect(client.options.replicaSet).toBe('rs0');
@@ -284,12 +290,13 @@ describe('resolveMongodbConfig', () => {
 
   it('resolves full discrete configuration from a mounted Kubernetes secretsDir', () => {
     const secretsDir = createTempDir();
+    const k8sSecretPassword = randomUUID();
     const files: Record<string, string> = {
-      host: 'mongodb-headless.db.svc.cluster.local\n',
+      host: 'mongodb-headless.example.com\n',
       port: '27017\n',
       database: 'vtuber_database_activity_store\n',
       username: 'vtdb_k8s\n',
-      password: 'k8s-secret-password!\r\n',
+      password: `${k8sSecretPassword}\r\n`,
       'auth-source': 'admin\n',
       'replica-set': 'rs0\n',
       'direct-connection': 'false\n',
@@ -305,12 +312,12 @@ describe('resolveMongodbConfig', () => {
     const resolved = resolveFromEnv({}, {secretsDir});
     expect(resolved).toEqual({
       mode: 'discrete',
-      uri: 'mongodb://mongodb-headless.db.svc.cluster.local:27017/vtuber_database_activity_store',
+      uri: 'mongodb://mongodb-headless.example.com:27017/vtuber_database_activity_store',
       databaseName: 'vtuber_database_activity_store',
       clientOptions: {
         auth: {
           username: 'vtdb_k8s',
-          password: 'k8s-secret-password!',
+          password: k8sSecretPassword,
         },
         authSource: 'admin',
         replicaSet: 'rs0',

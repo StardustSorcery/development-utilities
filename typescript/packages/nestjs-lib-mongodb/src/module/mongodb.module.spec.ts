@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {Injectable, Module} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
 import {
@@ -89,17 +90,18 @@ describe('MongodbModule', () => {
   it('supports forRootFromConfig injecting ConfigService directly as single DI token', async () => {
     const harness = createMockMongoClientHarness('vtuber_activity_store');
     const factoryCalls: {uri: string; options: MongoClientOptions}[] = [];
+    const testPassword = randomUUID();
 
     const moduleRef = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({
           isGlobal: true,
           env: {
-            ACTIVITY_STORE_MONGODB_HOST: 'mongo.k8s.local',
+            ACTIVITY_STORE_MONGODB_HOST: 'mongo.example.com',
             ACTIVITY_STORE_MONGODB_PORT: '27017',
             ACTIVITY_STORE_MONGODB_DATABASE: 'vtuber_activity_store',
             ACTIVITY_STORE_MONGODB_USERNAME: 'vtdb',
-            ACTIVITY_STORE_MONGODB_PASSWORD: 'secret-password',
+            ACTIVITY_STORE_MONGODB_PASSWORD: testPassword,
             ACTIVITY_STORE_MONGODB_REPLICA_SET: 'rs0',
           },
         }),
@@ -120,9 +122,9 @@ describe('MongodbModule', () => {
 
     expect(factoryCalls).toEqual([
       {
-        uri: 'mongodb://mongo.k8s.local:27017/vtuber_activity_store',
+        uri: 'mongodb://mongo.example.com:27017/vtuber_activity_store',
         options: {
-          auth: {username: 'vtdb', password: 'secret-password'},
+          auth: {username: 'vtdb', password: testPassword},
           replicaSet: 'rs0',
         },
       },
@@ -337,7 +339,7 @@ describe('MongodbModule', () => {
     class AnalyticsOptionsService implements MongodbOptionsFactory {
       createMongodbOptions(): MongodbOptions {
         return {
-          uri: 'mongodb://analytics-db:27017/analytics_store',
+          uri: 'mongodb://analytics-db.example.com:27017/analytics_store',
           clientFactory: () => analyticsHarness.client,
         };
       }
@@ -347,7 +349,7 @@ describe('MongodbModule', () => {
     class ArchiveOptionsService implements MongodbOptionsFactory {
       createMongodbOptions(): Promise<MongodbOptions> {
         return Promise.resolve({
-          uri: 'mongodb://archive-db:27017',
+          uri: 'mongodb://archive-db.example.com:27017',
           databaseName: 'archive_store',
           clientFactory: () => archiveHarness.client,
         });
@@ -386,7 +388,8 @@ describe('MongodbModule', () => {
           extraProviders: [
             {
               provide: URI_CONFIG_TOKEN,
-              useValue: 'mongodb://activity-db:27017/activity_store',
+              useValue:
+                'mongodb://activity-db.example.com:27017/activity_store',
             },
           ],
           inject: [URI_CONFIG_TOKEN],

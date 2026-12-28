@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -72,15 +73,17 @@ describe('ConfigError & resolveEnvOrFileValue', () => {
     fs.writeFileSync(explicitFile, '  svc_user \n', 'utf8');
 
     const unprefixedFile = path.join(dir, 'api-token.txt');
-    fs.writeFileSync(unprefixedFile, '  tok-123  \r\n', 'utf8');
+    const apiToken = randomUUID();
+    fs.writeFileSync(unprefixedFile, `  ${apiToken}  \r\n`, 'utf8');
 
     // Simulate Kubernetes Secret volume layout: secretsDir/<key> -> ..data/<key> -> ..2026_12_28/<key>
     const k8sMountDir = path.join(dir, 'k8s-secret');
     const versionedDir = path.join(k8sMountDir, '..2026_12_28_10_00');
+    const paddedK8sPassword = `  ${randomUUID()}  `;
     fs.mkdirSync(versionedDir, {recursive: true});
     fs.writeFileSync(
       path.join(versionedDir, 'password'),
-      '  lead-and-trail-spaces  \r\n',
+      `${paddedK8sPassword}\r\n`,
       'utf8',
     );
     fs.writeFileSync(
@@ -106,7 +109,7 @@ describe('ConfigError & resolveEnvOrFileValue', () => {
     const env = {
       PORT: '  8080 ',
       API_TOKEN_FILE: unprefixedFile,
-      ACTIVITY_STORE_MONGODB_HOST: '  mongo.internal  ',
+      ACTIVITY_STORE_MONGODB_HOST: '  mongo.example.com  ',
       ACTIVITY_STORE_MONGODB_USERNAME_FILE: explicitFile,
       ACTIVITY_STORE_MONGODB_SECRETS_DIR: k8sMountDir,
     };
@@ -118,13 +121,13 @@ describe('ConfigError & resolveEnvOrFileValue', () => {
         env,
         trimMode: 'trailing-newline',
       }),
-    ).toBe('  tok-123  ');
+    ).toBe(`  ${apiToken}  `);
     expect(
       resolveEnvOrFileValue('API_TOKEN', {
         env,
         trimMode: 'none',
       }),
-    ).toBe('  tok-123  \r\n');
+    ).toBe(`  ${apiToken}  \r\n`);
 
     // Prefixed lookup
     expect(
@@ -132,7 +135,7 @@ describe('ConfigError & resolveEnvOrFileValue', () => {
         env,
         prefix: 'ACTIVITY_STORE_MONGODB',
       }),
-    ).toBe('mongo.internal');
+    ).toBe('mongo.example.com');
 
     expect(
       resolveEnvOrFileValue('USERNAME', {
@@ -147,7 +150,7 @@ describe('ConfigError & resolveEnvOrFileValue', () => {
         prefix: 'ACTIVITY_STORE_MONGODB',
         trimMode: 'trailing-newline',
       }),
-    ).toBe('  lead-and-trail-spaces  ');
+    ).toBe(paddedK8sPassword);
 
     // secretFileName: false disables secretsDir lookup
     expect(
@@ -178,7 +181,9 @@ describe('ConfigError & resolveEnvOrFileValue', () => {
   it('caches file reads via fileCache option across trimModes', () => {
     const dir = createTempDir();
     const secretFile = path.join(dir, 'cached-secret.txt');
-    fs.writeFileSync(secretFile, '  initial-secret  \n', 'utf8');
+    const initialSecret = randomUUID();
+    const updatedSecret = randomUUID();
+    fs.writeFileSync(secretFile, `  ${initialSecret}  \n`, 'utf8');
 
     const fileCache = new Map<string, string>();
     const env = {APP_SECRET_FILE: secretFile};
@@ -190,11 +195,11 @@ describe('ConfigError & resolveEnvOrFileValue', () => {
         trimMode: 'trailing-newline',
         fileCache,
       }),
-    ).toBe('  initial-secret  ');
+    ).toBe(`  ${initialSecret}  `);
     expect(fileCache.size).toBe(1);
 
     // Overwrite on disk; cached read must still return original raw content
-    fs.writeFileSync(secretFile, '  updated-secret  \n', 'utf8');
+    fs.writeFileSync(secretFile, `  ${updatedSecret}  \n`, 'utf8');
     expect(
       resolveEnvOrFileValue('SECRET', {
         env,
@@ -202,20 +207,20 @@ describe('ConfigError & resolveEnvOrFileValue', () => {
         trimMode: 'trim',
         fileCache,
       }),
-    ).toBe('initial-secret');
+    ).toBe(initialSecret);
   });
 
   it('throws ConfigError on conflicting <KEY> and <KEY>_FILE, unreadable/empty *_FILE, invalid secretsDir, or bad identifiers', () => {
     const dir = createTempDir();
     const validFile = path.join(dir, 'secret.txt');
     const emptyFile = path.join(dir, 'empty.txt');
-    fs.writeFileSync(validFile, 'secret-val\n', 'utf8');
+    fs.writeFileSync(validFile, `${randomUUID()}\n`, 'utf8');
     fs.writeFileSync(emptyFile, '\r\n', 'utf8');
 
     expect(() =>
       resolveEnvOrFileValue('PASSWORD', {
         env: {
-          DB_PASSWORD: 'inline-password',
+          DB_PASSWORD: randomUUID(),
           DB_PASSWORD_FILE: validFile,
         },
         prefix: 'DB',
@@ -281,7 +286,10 @@ describe('ConfigService, Zod v4 parsing & ConfigModule', () => {
   it('supports Zod-backed typed getters (string, secret, number, int, boolean, has), secretsDir precedence, and file cache management', () => {
     const dir = createTempDir();
     const secretFile = path.join(dir, 'db-password');
-    fs.writeFileSync(secretFile, '  s3cr3t!  \r\n', 'utf8');
+    const firstSecret = randomUUID();
+    const rotatedSecret = randomUUID();
+    const thirdSecret = randomUUID();
+    fs.writeFileSync(secretFile, `  ${firstSecret}  \r\n`, 'utf8');
 
     const svc = new ConfigService({
       env: {
@@ -316,8 +324,8 @@ describe('ConfigService, Zod v4 parsing & ConfigModule', () => {
     expect(config.getString('MISSING')).toBeUndefined();
     expect(() => config.getRequiredString('MISSING')).toThrow(ConfigError);
 
-    expect(config.getSecret('DB_PASSWORD')).toBe('  s3cr3t!  ');
-    expect(config.getRequiredSecret('DB_PASSWORD')).toBe('  s3cr3t!  ');
+    expect(config.getSecret('DB_PASSWORD')).toBe(`  ${firstSecret}  `);
+    expect(config.getRequiredSecret('DB_PASSWORD')).toBe(`  ${firstSecret}  `);
     expect(config.getSecret('MISSING_SECRET')).toBeUndefined();
     expect(() => config.getRequiredSecret('MISSING_SECRET')).toThrow(
       ConfigError,
@@ -357,14 +365,14 @@ describe('ConfigService, Zod v4 parsing & ConfigModule', () => {
 
     // File caching (default cacheFiles: true) + clearCache() proven via physical unlink & rotation
     fs.unlinkSync(secretFile);
-    expect(svc.getSecret('DB_PASSWORD')).toBe('  s3cr3t!  ');
-    expect(svc.getString('DB_PASSWORD')).toBe('s3cr3t!');
+    expect(svc.getSecret('DB_PASSWORD')).toBe(`  ${firstSecret}  `);
+    expect(svc.getString('DB_PASSWORD')).toBe(firstSecret);
 
     svc.clearCache();
     expect(() => svc.getSecret('DB_PASSWORD')).toThrow(ConfigError);
 
-    fs.writeFileSync(secretFile, '  rotated-secret!  \n', 'utf8');
-    expect(svc.getSecret('DB_PASSWORD')).toBe('  rotated-secret!  ');
+    fs.writeFileSync(secretFile, `  ${rotatedSecret}  \n`, 'utf8');
+    expect(svc.getSecret('DB_PASSWORD')).toBe(`  ${rotatedSecret}  `);
 
     // cacheFiles: false reads directly from disk every time
     const uncached = new ConfigService({
@@ -372,23 +380,26 @@ describe('ConfigService, Zod v4 parsing & ConfigModule', () => {
       prefix: 'APP',
       cacheFiles: false,
     });
-    expect(uncached.getSecret('DB_PASSWORD')).toBe('  rotated-secret!  ');
-    fs.writeFileSync(secretFile, '  third-secret!  \n', 'utf8');
-    expect(uncached.getSecret('DB_PASSWORD')).toBe('  third-secret!  ');
+    expect(uncached.getSecret('DB_PASSWORD')).toBe(`  ${rotatedSecret}  `);
+    fs.writeFileSync(secretFile, `  ${thirdSecret}  \n`, 'utf8');
+    expect(uncached.getSecret('DB_PASSWORD')).toBe(`  ${thirdSecret}  `);
 
     // 3-tier secretsDir precedence: per-call options.secretsDir > <PREFIX>_SECRETS_DIR > ConfigOptions.secretsDir
     const defaultK8sDir = createTempDir();
     const envK8sDir = createTempDir();
     const callK8sDir = createTempDir();
+    const defaultDirKey = randomUUID();
+    const envDirKey = randomUUID();
+    const callDirKey = randomUUID();
     fs.writeFileSync(
       path.join(defaultK8sDir, 'api-key'),
-      'from-default-dir\n',
+      `${defaultDirKey}\n`,
       'utf8',
     );
-    fs.writeFileSync(path.join(envK8sDir, 'api-key'), 'from-env-dir\n', 'utf8');
+    fs.writeFileSync(path.join(envK8sDir, 'api-key'), `${envDirKey}\n`, 'utf8');
     fs.writeFileSync(
       path.join(callK8sDir, 'api-key'),
-      'from-call-dir\n',
+      `${callDirKey}\n`,
       'utf8',
     );
 
@@ -397,7 +408,7 @@ describe('ConfigService, Zod v4 parsing & ConfigModule', () => {
       prefix: 'SVC',
       secretsDir: defaultK8sDir,
     });
-    expect(withDefaultOnly.getString('API_KEY')).toBe('from-default-dir');
+    expect(withDefaultOnly.getString('API_KEY')).toBe(defaultDirKey);
     expect(withDefaultOnly.getBoolean('GLOBAL_FLAG', {prefix: undefined})).toBe(
       true,
     );
@@ -407,9 +418,9 @@ describe('ConfigService, Zod v4 parsing & ConfigModule', () => {
       prefix: 'SVC',
       secretsDir: defaultK8sDir,
     });
-    expect(withEnvOverride.getString('API_KEY')).toBe('from-env-dir');
+    expect(withEnvOverride.getString('API_KEY')).toBe(envDirKey);
     expect(withEnvOverride.getString('API_KEY', {secretsDir: callK8sDir})).toBe(
-      'from-call-dir',
+      callDirKey,
     );
   });
 
@@ -425,7 +436,7 @@ describe('ConfigService, Zod v4 parsing & ConfigModule', () => {
 
     const svc = new ConfigService({
       env: {
-        DB_HOST: 'db.internal',
+        DB_HOST: 'db.example.com',
         DB_PORT: '5432',
         DB_TLS: 'yes',
       },
@@ -443,7 +454,7 @@ describe('ConfigService, Zod v4 parsing & ConfigModule', () => {
       'database',
     );
     expect(parsed).toEqual({
-      host: 'db.internal',
+      host: 'db.example.com',
       port: 5432,
       tls: true,
     });
