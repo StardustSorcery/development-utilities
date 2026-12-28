@@ -1,6 +1,6 @@
 {
   "name": "@stardustsorcery/nestjs-lib-mongodb",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "NestJS MongoDB infrastructure adapter: ConfigService/Kubernetes secret resolution, DI-managed MongoClient/Db/MongodbConnection lifecycle, declarative @Transactional() MongodbTransactionManager with ambient ClientSession Collection Proxy, and readiness health indicator factory",
   "keywords": [
     "nestjs",
