@@ -24,10 +24,6 @@ const STACK_HEADER_WITH_MESSAGE_PATTERN =
   /^([A-Za-z_$][A-Za-z0-9_$.-]*):\s*(.*)$/;
 const STACK_HEADER_TYPE_ONLY_PATTERN = /^([A-Za-z_$][A-Za-z0-9_$.-]*)$/;
 
-type ErrorConstructorWithIsError = ErrorConstructor & {
-  readonly isError?: (value: unknown) => value is Error;
-};
-
 function defineOwnProperty(
   target: Record<string, unknown>,
   key: string,
@@ -58,9 +54,9 @@ function isErrorLike(value: unknown): value is Error {
   if (value instanceof Error) {
     return true;
   }
-  const errorCtor = Error as ErrorConstructorWithIsError;
-  if (typeof errorCtor.isError === 'function') {
-    return errorCtor.isError(value);
+  const isErrorFn: unknown = Reflect.get(Error, 'isError');
+  if (typeof isErrorFn === 'function') {
+    return Boolean(Reflect.apply(isErrorFn, Error, [value]));
   }
   if (typeof value !== 'object' || value === null) {
     return false;

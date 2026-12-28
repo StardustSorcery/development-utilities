@@ -35,9 +35,9 @@ describe('env resolution helpers', () => {
 
     expect(() => resolveLogLevelFromEnv('verbose')).toThrow(RangeError);
     expect(() => resolveLogLevelFromEnv('trace')).toThrow(RangeError);
-    expect(() => resolveLogLevelFromEnv(undefined, 'invalid' as never)).toThrow(
-      RangeError,
-    );
+    expect(() => {
+      Reflect.apply(resolveLogLevelFromEnv, undefined, [undefined, 'invalid']);
+    }).toThrow(RangeError);
   });
 
   it('resolves frozen {level, preset} from a ProcessEnvLike map', () => {

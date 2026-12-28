@@ -1,40 +1,45 @@
 # `@stardustsorcery/nestjs-lib-common`
 
-Clean Architecture 準拠の 5 カテゴリ（4 レイヤー）命名体系の **L2 `{framework}-lib-common`** に位置づく、**`usecase` 層および `infra` 層から安全に参照可能な純粋 NestJS 共通基盤パッケージ**です。`@nestjs/core`・Express / Fastify・HTTP 概念への依存を一切持たず（peerDependencies は `@nestjs/common`, `@stardustsorcery/lib-common`, `reflect-metadata` のみ）、トランスポート中立な `AsyncLocalStorage<RequestContext>` 相関コンテキストと OpenTelemetry 準拠構造化ロギングの NestJS DI 統合を提供します。
+Clean Architecture 準拠の 5 カテゴリ（4 レイヤー）命名体系の **L2 `{framework}-lib-common`** に位置づく、**`usecase` 層および `infra` 層から安全に参照可能な純粋 NestJS 共通基盤パッケージ**です。Express / Fastify 等の HTTP トランスポート概念や特定データストア（MongoDB / PostgreSQL / MySQL 等）への依存を一切持たず（`peerDependencies` は `@nestjs/common`, `@nestjs/core`, `@stardustsorcery/lib-common`, `reflect-metadata`, `zod` のみ）、トランスポート中立な `AsyncLocalStorage<RequestContext>` 相関コンテキスト、OpenTelemetry 準拠構造化ロギング、Zod v4 バリデーション統合済みの DB 非依存・Kubernetes Secret 対応 `ConfigService`、動的モジュール非同期登録ヘルパー、および DB 非依存のメソッドレベル宣言的 `@Transactional()` トランザクション基盤を提供します。
 
 - **トランスポート非依存の `AsyncLocalStorage<RequestContext>` 相関コンテキスト（`RequestContextService`, `getRequestContext`, `getRequestId`, `runWithRequestContext`）**: Node.js 標準 `node:async_hooks` のみで実装されたアンビエント相関コンテキスト器です。HTTP リクエスト（`nestjs-lib-appcore` 等の入口ミドルウェアが格納）だけでなく、Kafka / BullMQ コンシューマ・cron・バッチジョブからも同一の `RequestContextService` / `getRequestId()` で `requestId` と W3C `trace` を伝播・参照できます。
-- **相関 ID・W3C Trace 自動バインド構造化ロギング（`LoggingModule`, `createNestLogger`, `LOGGER_TOKEN`, `@InjectLogger()`）**: `LoggingModule.forRoot(...)` / `forRootAsync(...)`（既定 `isGlobal: true`）により、`@stardustsorcery/lib-common` の構造化 `Logger`・`NestLoggerService`・`RequestContextService` を DI スコープへ一括提供します。`createNestLogger` は既定で `getRequestContext()` を `context` コールバックへ自動結線するため、手動のボイラープレートなしで全ログへ `attributes.requestId` と W3C `traceId` / `spanId` / `traceFlags` が自動付与されます（ユーザー定義の `context` フックとも安全にマージされます）。また `serviceName` オプションから OpenTelemetry `resource['service.name']` を簡潔に設定できます。
-- **`@nestjs/common` `LoggerService` ブリッジ（`NestLoggerService`）**: `{bufferLogs: true}` と `app.useLogger(app.get(NestLoggerService))`（`nestjs-lib-appcore` の `startNestApp` / `configureNestApp` では自動配線）により、NestJS 内部や各ライブラリの `new Logger('Ctx')` 出力をすべて `lib-common` の単一ロギングパイプライン（OTel Logs Data Model 1 行 NDJSON / ローカル開発用コンソール）へ集約します。
-- **Node.js `process.env` 構成境界（`resolveNodeLoggerEnv`）**: `NODE_ENV`（`'development'` / `'test'` -> `'local'`、それ以外は fail-safe な `'server'`）と `LOG_LEVEL`（既定 `'info'`、不正値は fail-fast な `RangeError`）を決定論的に解決します。
+- **相関 ID・W3C Trace 自動バインド構造化ロギング（`LoggingModule`, `createNestLogger`, `LOGGER_TOKEN`, `@InjectLogger()`）**: `LoggingModule.forRoot(...)` / `forRootAsync(...)`（既定 `isGlobal: true`）により、`@stardustsorcery/lib-common` の構造化 `Logger`・`NestLoggerService`・`RequestContextService` を DI スコープへ一括提供します。`createNestLogger` は既定で `getRequestContext()` を `context` コールバックへ自動結線するため、手動のボイラープレートなしで全ログへ `attributes.requestId` と W3C `traceId` / `spanId` / `traceFlags` が自動付与されます。
+- **`@nestjs/common` `LoggerService` ブリッジ（`NestLoggerService`）**: `{bufferLogs: true}` と `app.useLogger(app.get(NestLoggerService))` により、NestJS 内部や各ライブラリの `new Logger('Ctx')` 出力をすべて `lib-common` の単一ロギングパイプラインへ集約します。
+- **Zod v4 統合・DB 非依存の設定・Kubernetes Secret 解決基盤（`ConfigModule`, `ConfigService`, `ConfigReader`, `parseConfig`, `resolveEnvOrFileValue`）**: `<PREFIX>_<KEY>` 環境変数・`<PREFIX>_<KEY>_FILE` ファイルパス・Kubernetes `..data` シンボリックリンク構成の `<PREFIX>_SECRETS_DIR` マウントボリュームを統一優先順位とインメモリ `node:fs` ファイルキャッシュ（既定 `cacheFiles: true`）付きで解決し、Zod v4 による型安全なスカラ取得および構造化オブジェクト検証（`config.parse(schema, input, label?)` -> `ConfigError`）を提供します。
+- **DB 非依存の宣言的 `@Transactional()` トランザクション基盤（`TransactionModule`, `@Transactional()`, `TransactionalService`, `TransactionManagerRegistry`）**: メソッドレベルの `@Transactional(options?)`（Zod v4 `TransactionalOptionsSchema` 厳密検証）・2 種類の伝播モード（`REQUIRED`, `REQUIRES_NEW`）・正規 `manager.name` キーによるマルチ DB マネージャ `AsyncLocalStorage` 分離と `'default'` 解決を一元実装します。MongoDB / PostgreSQL / MySQL 等の各 DB パッケージは `TransactionManager.executeInNewTransaction` のみを実装するだけで、`usecase` 層から完全に DB 非依存の `@Transactional()` を利用できます。
 
 ## 責務境界（やること・やらないこと）
 
-| やること（`nestjs-lib-common` の責務）                                                                                              | やらないこと（他パッケージ・アプリ層の責務）                                                                        |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `node:async_hooks` `AsyncLocalStorage<RequestContext>` によるトランスポート非依存の相関コンテキスト保持（`RequestContextService`）  | `@stardustsorcery/lib-common` シンボルの再エクスポート（`export *` 禁止。エラー・相関 ID 等は直接 import）          |
-| `LoggingModule.forRoot` / `forRootAsync` による `Logger`（`LOGGER_TOKEN`）・`NestLoggerService`・`RequestContextService` の DI 提供 | `@nestjs/core`・Express / Fastify 等の HTTP アダプタ依存、HTTP ヘッダ解析・レスポンスヘッダ付与（`appcore` の責務） |
-| `createNestLogger` における `getRequestContext()`（`requestId` + W3C `trace`）自動バインドおよび `serviceName` 設定                 | Kubernetes `/livez`・`/readyz`・`/startupz` ヘルスプローブ・起動ランナー（`nestjs-lib-appcore` の責務）             |
-| `@nestjs/common` `LoggerService` シグネチャ（3 引数 `(message, stack, context)` スタック復元含む）の正規化委譲                      | REST RFC 9457 / tRPC プロトコル変換（`nestjs-lib-rest` / `nestjs-lib-trpc` の責務）                                 |
+| やること（`nestjs-lib-common` の責務）                                                                                              | やらないこと（他パッケージ・アプリ層の責務）                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `node:async_hooks` `AsyncLocalStorage<RequestContext>` によるトランスポート非依存の相関コンテキスト保持（`RequestContextService`）  | `@stardustsorcery/lib-common` シンボルの再エクスポート（`export *` 禁止。エラー・相関 ID 等は直接 import）     |
+| `LoggingModule.forRoot` / `forRootAsync` による `Logger`（`LOGGER_TOKEN`）・`NestLoggerService`・`RequestContextService` の DI 提供 | Express / Fastify 等の HTTP アダプタ依存、HTTP ヘッダ解析・レスポンスヘッダ付与（`nestjs-lib-appcore` の責務） |
+| 環境変数・`*_FILE`・Kubernetes `SECRETS_DIR` からの設定・シークレット解決と Zod v4 スキーマ検証（`ConfigModule`, `ConfigService`）  | Kubernetes `/livez`・`/readyz`・`/startupz` ヘルスプローブ・起動ランナー（`nestjs-lib-appcore` の責務）        |
+| DB 非依存のメソッドレベル `@Transactional()`・伝播モード（`REQUIRED` / `REQUIRES_NEW`）・正規キー `AsyncLocalStorage` 管理          | MongoDB `ClientSession` や RDBMS コネクション等の特定 DB ドライバ実装（`nestjs-lib-mongodb` 等の L3b の責務）  |
 
 ## インストール
 
 ```bash
-pnpm add @stardustsorcery/nestjs-lib-common @stardustsorcery/lib-common
+pnpm add @stardustsorcery/nestjs-lib-common @stardustsorcery/lib-common zod
 ```
 
-Peer dependencies: `@stardustsorcery/lib-common`（`^1.0.0`）, `@nestjs/common`（`^11.0.0 || ^12.0.0`）, `reflect-metadata`（`^0.2.0`）
+Peer dependencies: `@stardustsorcery/lib-common`, `@nestjs/common`（`^11.0.0 || ^12.0.0`）, `@nestjs/core`（`^11.0.0 || ^12.0.0`）, `reflect-metadata`（`^0.2.0`）, `zod`（`^4.0.0`）
 
 ## クイックスタート（`usecase` / `infra` 層での利用）
 
-`usecase` 層や `infra` 層のサービスクラスは、`@nestjs/core` や `nestjs-lib-appcore` に一切依存することなく、`@InjectLogger()` と `RequestContextService` を注入できます。
+`usecase` 層のクラスは、HTTP アダプタや特定 DB ドライバ（`mongodb`, `pg`, `mysql2` 等）に一切依存せず、`@InjectLogger()`・`RequestContextService`・`ConfigService`・`@Transactional()` を利用できます。
 
 ```ts
 import {Injectable, Module} from '@nestjs/common';
-import {UpstreamError, type Logger} from '@stardustsorcery/lib-common';
+import type {Logger} from '@stardustsorcery/lib-common';
 import {
+  ConfigModule,
+  ConfigService,
   InjectLogger,
   LoggingModule,
   RequestContextService,
+  TransactionModule,
+  Transactional,
 } from '@stardustsorcery/nestjs-lib-common';
 
 @Injectable()
@@ -44,114 +49,68 @@ export class ChargeOrderUseCase {
   constructor(
     @InjectLogger() logger: Logger,
     private readonly requestContext: RequestContextService,
+    private readonly config: ConfigService,
   ) {
     this.log = logger.child({component: 'ChargeOrderUseCase'});
   }
 
-  charge(orderId: string): string {
+  @Transactional()
+  async charge(orderId: string): Promise<string> {
+    const currency = this.config.getString('DEFAULT_CURRENCY') ?? 'JPY';
     const requestId = this.requestContext.getRequestId() ?? 'background';
-    // LoggingModule / createNestLogger が AsyncLocalStorage 上の requestId と W3C trace を自動付与
-    this.log.info('Charging order', {orderId});
+    this.log.info('Charging order inside transaction', {orderId, currency});
     return requestId;
-  }
-
-  handleFailure(orderId: string): void {
-    const error = new UpstreamError('Payment provider timeout', {
-      cause: new Error('ETIMEDOUT'),
-    });
-    this.log.error('Charge failed', {orderId, error});
   }
 }
 
 @Module({
   imports: [
-    // HTTP アプリでは AppCoreModule.forRoot({ serviceName: 'payment-api' }) が内部で LoggingModule を構成します。
-    // 単体テスト・CLI・スタンドアロンワーカーでは LoggingModule を直接利用できます。
-    LoggingModule.forRoot({
-      serviceName: 'payment-worker',
-    }),
+    ConfigModule.forRoot({isGlobal: true, prefix: 'PAYMENT'}),
+    TransactionModule.forRoot({isGlobal: true}),
+    LoggingModule.forRoot({serviceName: 'payment-worker'}),
   ],
   providers: [ChargeOrderUseCase],
 })
 export class PaymentWorkerModule {}
 ```
 
-### 非 HTTP ジョブ・メッセージコンシューマでの相関コンテキスト開始
-
-Kafka / BullMQ コンシューマやバッチ処理では、`requestContext.run({ requestId, trace }, () => ...)`（または関数 `runWithRequestContext`）でスコープを開始するだけで、配下のすべての構造化ログおよび `@stardustsorcery/nestjs-lib-trpc/client` の送信 `x-request-id` ヘッダへ自動的に伝播します。
-
-```ts
-import {
-  resolveRequestId,
-  parseW3cTraceparent,
-} from '@stardustsorcery/lib-common';
-import {runWithRequestContext} from '@stardustsorcery/nestjs-lib-common';
-
-await runWithRequestContext(
-  {
-    requestId: resolveRequestId(message.headers['x-request-id']),
-    trace: parseW3cTraceparent(message.headers['traceparent']),
-  },
-  async () => {
-    await chargeOrderUseCase.charge(message.orderId);
-  },
-);
-```
-
-### 非同期構成（`LoggingModule.forRootAsync`）
-
-DI 管理の設定プロバイダから動的にオプションを組み立てる場合は `LoggingModule.forRootAsync`（`useFactory` / `useClass` / `useExisting` のいずれか 1 つを排他指定）を使用します。
-
-```ts
-import {Injectable, Module} from '@nestjs/common';
-import {LoggingModule} from '@stardustsorcery/nestjs-lib-common';
-
-@Injectable()
-class AppEnvConfig {
-  readonly serviceName = 'worker-service';
-  readonly env = process.env;
-}
-
-@Module({
-  imports: [
-    LoggingModule.forRootAsync({
-      useFactory: (config: AppEnvConfig) => ({
-        env: config.env,
-        serviceName: config.serviceName,
-      }),
-      inject: [AppEnvConfig],
-      extraProviders: [AppEnvConfig],
-    }),
-  ],
-})
-export class WorkerModule {}
-```
-
 ## 個別機能の詳細
 
-### 1. Node.js 環境変数解決境界と自動相関バインド（`createNestLogger`, `resolveNodeLoggerEnv`）
+### 1. 設定・Kubernetes Secret 解決と Zod v4 バリデーション（`ConfigModule`, `ConfigService`, `parseConfig`, `resolveEnvOrFileValue`）
 
-- **`NODE_ENV` から `preset` への解決（`resolvePresetFromNodeEnv`）**: `'development'` または `'test'` の場合のみ人間可読な `'local'` を返し、`'production'`・`'staging'`・未設定を含むその他すべての値では fail-safe な `'server'`（OpenTelemetry Logs Data Model 準拠 1 行 NDJSON）を返します。
-- **`LOG_LEVEL` から `level` への解決（`resolveLogLevelFromEnv`）**: 未設定または空白のみの場合は `fallback`（既定 `'info'`）を返し、不正文字列には起動時に fail-fast な `RangeError` を送出します。
-- **`serviceName` と自動 `RequestContext` マージ**: `serviceName`（非空文字列）は `resource['service.name']` に設定されます（明示的な `resource['service.name']` が優先）。また `AsyncLocalStorage` 上に `RequestContext` が存在する場合は `{ attributes: { requestId }, trace }` を自動解決し、ユーザー指定の `options.context` がある場合はユーザー側の属性・`trace` を優先してマージします。
+- **単一クラストークン DI**: `ConfigModule.forRoot(...)` / `forRootAsync(...)`（既定 `isGlobal: true`）は `ConfigService` を直接クラストークンとして提供します（`RequestContextService` と同じ単一トークン設計）。
+- **解決優先順位**:
+  1. `<PREFIX>_<KEY>`（`prefix` 未指定時は `<KEY>`）
+  2. `<PREFIX>_<KEY>_FILE`（直接環境変数と両方非空で設定されている場合、またはファイル読取失敗・空ファイル時は `BaseError` 継承・`expose: false` の `ConfigError` を送出）
+  3. `<secretsDir>/<kebab-key>`（呼び出し時 `options.secretsDir` > `<PREFIX>_SECRETS_DIR` / `SECRETS_DIR` > `ConfigOptions.secretsDir`。Kubernetes Secret ボリュームの `..data` シンボリックリンクを透過解決）
+- **シークレット空白保持とインメモリキャッシュ**: `getSecret` / `getRequiredSecret` は既定で `trimMode: 'trailing-newline'`（末尾 `\r?\n` のみ除去しパスワード中の意図的な空白を保持）を使用します。`ConfigService` は既定 `cacheFiles: true` により同一ファイルパスの `node:fs` 読み取りを 1 回のみ実行してキャッシュします（`clearCache()` で明示破棄可能）。
+- **Zod v4 ベースの型付き取得・構造化検証メソッド**: `getString`, `getRequiredString`, `getSecret`, `getRequiredSecret`, `getNumber`（`min` / `max` 対応）, `getInt`（安全整数 + `min` / `max` 対応）, `getBoolean`（Zod v4 `z.stringbool` による `true`/`1`/`yes` vs `false`/`0`/`no`）, `has`, および任意の Zod v4 スキーマで構造化オブジェクトを検証して `ZodError` を `ConfigError`（`issues` + `cause` 付き）へ変換する `config.parse(schema, input, label?)` / `parseConfig(schema, input, label?)`。
 
-### 2. NestJS `LoggerService` ブリッジ仕様（`NestLoggerService`）
+### 2. DB 非依存 `@Transactional()` 基盤（`TransactionModule`, `TransactionalService`）
 
-- **レベル変換と早期短絡評価**: `verbose` / `debug` -> `'debug'`、`log` -> `'info'`、`warn` -> `'warn'`、`error` / `fatal` -> `'error'` へマッピングし、無効レベル時は引数解析やオブジェクト割り当てを行わず即座にリターンします。
-- **3 引数 `(message, stack, context)` からの OpenTelemetry `exception.*` 復元**: `Error` / `BaseError` インスタンスの直接渡しに加え、`new Logger('Ctx').error('Failed', err.stack)` のようなスタック文字列呼び出しからも `Error` を再構築して `attributes.error` に設定するため、`'server'` プリセットの `exception.type` / `exception.message` / `exception.stacktrace` 出力と `'local'` プリセットのスタック表示が一貫して機能します。
+- **伝播モード（`TransactionPropagation`）**:
+  - `'REQUIRED'`（既定）: 対象マネージャの既存トランザクションがあれば参加し、なければ新規開始
+  - `'REQUIRES_NEW'`: 対象マネージャの既存トランザクションを一時中断（他 DB マネージャのコンテキストは維持）して独立した新規トランザクションを開始
+- **メソッドレベル専用デコレータと Zod v4 厳密検証**: `@Transactional(options?)` はメソッド専用デコレータ（`MethodDecorator`）であり、内部ヘルパーメソッドやライフサイクルフックの意図しない暗黙ラップを防ぎます。オプション（`manager`, `propagation`, `timeoutMs`, `driverOptions`）は `TransactionalOptionsSchema`（`z.strictObject(...)`）によりデコレート時・メタデータ読取時・`TransactionalService.run` 実行時に検証され、不正値や未知キーは `TransactionError`（`BaseError` 継承・`expose: false`）を送出します。`TransactionExplorer` は `WeakSet` でラップ済みメソッドを追跡してインスタンスへ冪等バインドするため、同一クラス内の `this.otherMethod()` 呼び出しや `@SetMetadata`・`.name` も維持されます。
+- **正規 `manager.name` による `AsyncLocalStorage` 単一キー管理**: 名前付きマネージャ（例: `name: 'activity-store'`）を `{ isDefault: true }` で `TransactionManagerRegistry` に登録すると、`@Transactional()`（既定 `'default'`）実行時もレジストリ経由で正規名 `'activity-store'` へ解決され、`AsyncLocalStorage` には正規 `manager.name` のみをキーとして格納します。`getCurrentTransactionContext(manager?, guard?)` / `TransactionalService.getCurrentContext(manager?, guard?)` は既定で `unknown` を返し、型ガード関数 `guard` を渡すことで `as` キャストなしに型安全に絞り込めます。
+
+### 3. ロギングと動的モジュール非同期オプション補助（`createNestLogger`, `NestLoggerService`, `createAsyncOptionsProviders`）
+
+- `NODE_ENV`（`'development'` / `'test'` -> `'local'`、それ以外は `'server'`）と `LOG_LEVEL`（既定 `'info'`、不正値は `RangeError`）を解決し、`getRequestContext()`（`requestId` + W3C `trace`）を自動バインドします。
+- `assertSingleAsyncOption` / `createAsyncOptionsProviders` / `ModuleAsyncOptions` により、呼び出しごとに一意な `Symbol(...)` トークンを生成する下流の動的モジュール（`nestjs-lib-mongodb` 等）でも `...args: never[]` や `as` キャストなしに `useFactory` / `useClass` / `useExisting` を型安全に構築できます。
 
 ## 主なエクスポート一覧
 
-| シンボル                                                                       | 用途                                                                                                                                        |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RequestContextService`                                                        | `getContext()` / `getRequestId()` / `run(context, callback)` を提供するトランスポート非依存の DI サービス                                   |
-| `getRequestContext` / `getRequestId` / `runWithRequestContext`                 | DI 外からも現在の `RequestContext` / `requestId` を参照・開始できる `AsyncLocalStorage` 関数群                                              |
-| `LoggingModule`                                                                | `forRoot` / `forRootAsync`（既定 `isGlobal: true`）で `LOGGER_TOKEN`・`NestLoggerService`・`RequestContextService` を提供する動的モジュール |
-| `LOGGING_MODULE_OPTIONS`                                                       | `LoggingModule` 設定オブジェクトの DI トークン                                                                                              |
-| `LoggingOptions` / `LoggingModuleOptions` / `LoggingModuleExtras`              | 同期モジュール構成・`createNestLogger` の設定型（`serviceName?` 含む）およびグローバル公開・追加プロバイダ設定型                            |
-| `LoggingModuleAsyncOptions` / `LoggingAsyncOptions` / `LoggingOptionsFactory`  | 非同期モジュール構成（`useFactory` / `useClass` / `useExisting`）の設定型・ファクトリ型                                                     |
-| `createNestLogger`                                                             | `process.env` 既定値補完・`serviceName`・`getRequestContext()` 自動バインド付きの `lib-common` `Logger` 生成関数                            |
-| `LOGGER_TOKEN` / `InjectLogger`                                                | DI 管理の `lib-common` `Logger` トークンおよびパラメータ／プロパティ注入デコレータ                                                          |
-| `NestLoggerService`                                                            | `app.useLogger(...)` に対応する `@nestjs/common` `LoggerService` アダプタクラス                                                             |
-| `resolveNodeLoggerEnv` / `resolvePresetFromNodeEnv` / `resolveLogLevelFromEnv` | `NODE_ENV` -> `'local' \| 'server'` および `LOG_LEVEL` 検証・解決ヘルパー関数群                                                             |
-| `ProcessEnvLike` / `NodeLogPreset` / `ResolvedNodeLoggerEnv`                   | 環境変数マップ構造型および Node.js 向けプリセット・解決結果型                                                                               |
+| シンボル                                                                                          | 用途                                                                                                                      |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `ConfigModule` / `ConfigService` / `ConfigReader` / `parseConfig`                                 | 環境変数・`*_FILE`・Kubernetes `SECRETS_DIR` 対応の DB 非依存設定モジュール・DI サービス・Zod v4 構造化検証ヘルパー       |
+| `ConfigError` / `resolveEnvOrFileValue` / `SecretFileTrimMode` / `ResolveEnvOrFileValueOptions`   | 単一キー環境変数／シークレットファイル解決関数・トリムモード・`BaseError` 継承（`expose: false`）設定エラークラス         |
+| `TransactionModule` / `Transactional` / `TransactionalOptionsSchema` / `TransactionalService`     | メソッドレベル宣言的トランザクション動的モジュール・Zod v4 オプション検証スキーマ・`REQUIRED` / `REQUIRES_NEW` 実行基盤   |
+| `TransactionManager` / `TransactionManagerRegistry` / `DEFAULT_TRANSACTION_MANAGER`               | 各 DB パッケージ（MongoDB / PostgreSQL / MySQL 等）が実装・登録する DB 非依存トランザクションマネージャポート＆レジストリ |
+| `getCurrentTransactionContext` / `hasActiveTransaction`                                           | 正規 `manager.name` キーの `AsyncLocalStorage` トランザクションコンテキスト取得（型ガード絞り込み対応）・アクティブ判定   |
+| `runWithTransactionContext` / `runWithoutTransactionContext`                                      | 指定マネージャキーのトランザクションコンテキスト束縛および `REQUIRES_NEW` 用単一マネージャ一時中断ヘルパー                |
+| `TransactionError` / `TransactionManagerNotFoundError`                                            | `BaseError` 継承（`expose: false`）のトランザクション基盤・未登録マネージャエラー階層                                     |
+| `assertSingleAsyncOption` / `createAsyncOptionsProviders` / `ModuleAsyncOptions`                  | NestJS 動的モジュール `forRootAsync` 向けの単一戦略検証および型安全な非同期プロバイダ生成ヘルパー                         |
+| `RequestContextService` / `getRequestContext` / `getRequestId` / `runWithRequestContext`          | トランスポート非依存の `AsyncLocalStorage<RequestContext>` 相関コンテキスト DI サービス・関数群                           |
+| `LoggingModule` / `createNestLogger` / `LOGGER_TOKEN` / `InjectLogger` / `NestLoggerService`      | OpenTelemetry 準拠構造化ロガー DI モジュール・生成関数・注入デコレータ・NestJS `LoggerService` アダプタ                   |
+| `resolveNodeLoggerEnv` / `resolvePresetFromNodeEnv` / `resolveLogLevelFromEnv` / `ProcessEnvLike` | `NODE_ENV`・`LOG_LEVEL` 環境変数解決ヘルパーおよび `process.env` 互換マップ型                                             |

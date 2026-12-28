@@ -1,9 +1,11 @@
 {
   "name": "@stardustsorcery/nestjs-lib-common",
   "version": "2.0.0",
-  "description": "Transport-agnostic NestJS common primitives: ambient AsyncLocalStorage RequestContext and OpenTelemetry structured logging DI integration",
+  "description": "Transport-agnostic and DB-agnostic NestJS common primitives: RequestContext, OpenTelemetry structured logging, ConfigService, and declarative @Transactional()",
   "keywords": [
     "nestjs",
+    "config",
+    "transactions",
     "logging",
     "request-context",
     "opentelemetry",
@@ -47,11 +49,14 @@
   },
   "peerDependencies": {
     "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@nestjs/core": "^11.0.0 || ^12.0.0",
     "@stardustsorcery/lib-common": "workspace:^",
-    "reflect-metadata": "^0.2.0"
+    "reflect-metadata": "^0.2.0",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
     "@nestjs/testing": "catalog:",
     "@stardustsorcery/eslint-config": "workspace:*",
     "@stardustsorcery/lib-common": "workspace:*",
@@ -63,6 +68,7 @@
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "zod": "catalog:"
   }
 }

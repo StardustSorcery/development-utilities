@@ -1,5 +1,6 @@
 import {Module, type DynamicModule} from '@nestjs/common';
 import type {Logger} from '@stardustsorcery/lib-common';
+import {assertSingleAsyncOption} from '../module/index.js';
 import {RequestContextService} from '../request-context/request-context.service.js';
 import {
   LOGGING_MODULE_OPTIONS,
@@ -10,22 +11,6 @@ import {
   type LoggingOptions,
 } from './logging-module.options.js';
 import {LOGGER_TOKEN, NestLoggerService} from './nest-logger.service.js';
-
-function assertSingleAsyncOption(
-  asyncOptions: LoggingModuleAsyncOptions,
-): void {
-  const configured = [
-    asyncOptions.useFactory !== undefined,
-    asyncOptions.useClass !== undefined,
-    asyncOptions.useExisting !== undefined,
-  ].filter(Boolean).length;
-
-  if (configured !== 1) {
-    throw new Error(
-      'LoggingModule.forRootAsync requires exactly one of "useFactory", "useClass", or "useExisting".',
-    );
-  }
-}
 
 /**
  * Transport-agnostic NestJS dynamic module providing `@stardustsorcery/lib-common`'s {@link Logger}
@@ -53,7 +38,7 @@ export class LoggingModule extends LoggingConfigurableModuleClass {
   static override forRootAsync(
     asyncOptions: LoggingModuleAsyncOptions,
   ): DynamicModule {
-    assertSingleAsyncOption(asyncOptions);
+    assertSingleAsyncOption('LoggingModule.forRootAsync', asyncOptions);
     return super.forRootAsync(asyncOptions);
   }
 }
